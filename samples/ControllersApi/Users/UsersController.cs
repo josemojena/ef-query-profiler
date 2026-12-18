@@ -8,6 +8,6 @@ namespace ControllersApi.Users;
 public sealed class UsersController(IUserDirectory users) : ControllerBase
 {
     [HttpGet("{id:int}")]
-    public ActionResult<UserDto> Get(int id) =>
-        users.Find(id) is { } user ? user : NotFound();
+    public async Task<ActionResult<UserDto>> Get(int id, CancellationToken ct) =>
+        await users.FindAsync(id, ct) is { } user ? user : NotFound();
 }

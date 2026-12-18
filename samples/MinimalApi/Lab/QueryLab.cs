@@ -1,0 +1,20 @@
+using Samples.Shared.Data;
+using Samples.Shared.Lab;
+
+namespace MinimalApi.Lab;
+
+public static class QueryLab
+{
+    extension(IEndpointRouteBuilder app)
+    {
+        public RouteGroupBuilder MapQueryLab()
+        {
+            var lab = app.MapGroup("/lab");
+            lab.MapGet("/nplus1", (AppDbContext db, CancellationToken ct) => UserPostsQueries.NPlusOneAsync(db, ct));
+            lab.MapGet("/fixed", (AppDbContext db, CancellationToken ct) => UserPostsQueries.ProjectionAsync(db, ct));
+            lab.MapGet("/include", (AppDbContext db, CancellationToken ct) => UserPostsQueries.IncludeAsync(db, ct));
+            lab.MapGet("/split", (AppDbContext db, CancellationToken ct) => UserPostsQueries.SplitQueryAsync(db, ct));
+            return lab;
+        }
+    }
+}

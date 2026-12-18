@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,26 +8,25 @@ using Samples.Shared.Users;
 
 namespace EFQueryProfiler.Tests.Samples;
 
-public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoint> factory)
+public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoint> factory, PostgresFixture postgres)
     where TEntryPoint : class
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly WebApplicationFactory<TEntryPoint> _app = factory.WithDatabase(postgres);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task Existing_user_returns_200_with_the_user()
     {
-        var response = await _client.GetAsync("/users/1", Ct);
+        var response = await _app.CreateClient().GetAsync("/users/1", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var user = await response.Content.ReadFromJsonAsync<UserDto>(Ct);
-        Assert.Equal(new UserDto(1, "Ada Lovelace"), user);
+        Assert.Equal(new UserDto(1, "Ada Lovelace"), await response.Content.ReadFromJsonAsync<UserDto>(Ct));
     }
 
     [Fact]
     public async Task Missing_user_returns_404()
     {
-        var response = await _client.GetAsync("/users/999", Ct);
+        var response = await _app.CreateClient().GetAsync("/users/999", Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -34,10 +34,9 @@ public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
     [Fact]
     public async Task Users_come_from_the_registered_directory()
     {
-        var client = factory
+        var client = _app
             .WithWebHostBuilder(host => host.ConfigureTestServices(services =>
-                services.AddSingleton<IUserDirectory>(
-                    new InMemoryUserDirectory([new(7, "Grace Hopper")]))))
+                services.AddScoped<IUserDirectory>(_ => new InMemoryUserDirectory([new(7, "Grace Hopper")]))))
             .CreateClient();
 
         var user = await client.GetFromJsonAsync<UserDto>("/users/7", Ct);
@@ -48,7 +47,7 @@ public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
     [Fact]
     public async Task Health_returns_200()
     {
-        var response = await _client.GetAsync("/health", Ct);
+        var response = await _app.CreateClient().GetAsync("/health", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

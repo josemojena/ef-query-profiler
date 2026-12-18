@@ -23,10 +23,21 @@ dotnet user-secrets set "ConnectionStrings:App" \
   "Host=localhost;Port=5472;Database=ef_query_profiler;Username=profiler;Password=profiler" \
   --project samples/MinimalApi
 
+dotnet tool restore
 dotnet build
 dotnet test
 
-dotnet run --project samples/MinimalApi --no-launch-profile --urls http://localhost:5080
+dotnet run --project samples/MinimalApi       # http://localhost:5080
+dotnet run --project samples/ControllersApi   # http://localhost:5081
+```
+
+Both samples apply the migrations and seed six users with two posts each when they start. The
+tests need only Docker: they start their own PostgreSQL with Testcontainers.
+
+A new migration, after changing the model in `samples/Shared/Data`:
+
+```bash
+dotnet ef migrations add <Name> --project samples/Shared --startup-project samples/MinimalApi --output-dir Data/Migrations
 ```
 
 Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
