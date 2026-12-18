@@ -37,4 +37,6 @@ Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
 | ----------------------------- | -------------------------------------------- |
 | `src/EFQueryProfiler`         | The library, the future NuGet package        |
 | `samples/MinimalApi`          | A Minimal API that uses it                   |
+| `samples/ControllersApi`      | The same API with controllers                |
+| `samples/Shared`              | Model and services shared by both samples    |
 | `tests/EFQueryProfiler.Tests` | xUnit v3 tests, on Microsoft.Testing.Platform |

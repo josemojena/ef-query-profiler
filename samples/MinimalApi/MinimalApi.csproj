@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Shared\Samples.Shared.csproj" />
     <ProjectReference Include="..\..\src\EFQueryProfiler\EFQueryProfiler.csproj" />
   </ItemGroup>
 
