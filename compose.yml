@@ -1,0 +1,24 @@
+# PostgreSQL para las aplicaciones de ejemplo. Los tests usan Testcontainers, no este servicio.
+# Solo escucha en 127.0.0.1 y en el puerto 5472, para no chocar con otros Postgres locales.
+name: ef-query-profiler
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: profiler
+      POSTGRES_PASSWORD: profiler
+      POSTGRES_DB: ef_query_profiler
+    ports:
+      - "127.0.0.1:5472:5432"
+    volumes:
+      # Desde PostgreSQL 18 el volumen se monta en /var/lib/postgresql, no en .../data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U profiler -d ef_query_profiler"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
