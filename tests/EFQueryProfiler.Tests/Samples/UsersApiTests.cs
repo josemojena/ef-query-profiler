@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using EFQueryProfiler.Capture;
+using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -13,6 +15,20 @@ public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
 {
     private readonly WebApplicationFactory<TEntryPoint> _app = factory.WithDatabase(postgres);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    protected abstract string? ExpectedHandler { get; }
+
+    [Fact]
+    public async Task Each_request_is_profiled_with_its_route_template()
+    {
+        var response = await _app.CreateClient().GetAsync("/users/1", Ct);
+
+        var token = Assert.Single(response.Headers.GetValues(QueryProfilerMiddleware.TokenHeader));
+        var profile = Assert.Single(_app.Services.GetRequiredService<ProfileHistory>().Snapshot(), p => p.Token == token);
+        Assert.Equal("/users/{id:int}", profile.Route);
+        Assert.Equal(ExpectedHandler, profile.Handler);
+        Assert.Equal(200, profile.Status);
+    }
 
     [Fact]
     public async Task Existing_user_returns_200_with_the_user()

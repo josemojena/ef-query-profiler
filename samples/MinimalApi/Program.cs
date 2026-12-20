@@ -6,11 +6,17 @@ using Samples.Shared.Users;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
+builder.Services.AddQueryProfiler();
 builder.Services.AddSampleDatabase(builder.Configuration.GetConnectionString("App")
     ?? throw new InvalidOperationException("ConnectionStrings:App is not set; see the README."));
 
 var app = builder.Build();
 await app.Services.MigrateSampleDatabaseAsync();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseQueryProfiler();
+}
 
 app.MapGet("/users/{id:int}", async Task<Results<Ok<UserDto>, NotFound>> (int id, IUserDirectory users, CancellationToken ct) =>
     await users.FindAsync(id, ct) is { } user
