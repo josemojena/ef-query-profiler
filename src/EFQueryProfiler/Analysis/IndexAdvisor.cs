@@ -98,6 +98,16 @@ internal static class IndexAdvisor
         return [.. all.DistinctBy(c => c.Name).Take(MostColumns)];
     }
 
+    /// <summary>
+    /// Some condition an index could use to find fewer rows: an equality, a join's, a range or a
+    /// fixed start. An ORDER BY alone wants every row, which reading them all and sorting often serves best.
+    /// </summary>
+    public static bool Narrows(AdviceInput input)
+    {
+        var (equalities, _, ranges, _) = Parts(input);
+        return equalities.Count > 0 || ranges.Count > 0;
+    }
+
     /// <summary>LIKE 'abc%', which an index can read as a range, unlike LIKE '%abc'.</summary>
     public static bool PrefixPattern(SqlCondition condition, Func<SqlOperand, string?> text) =>
         condition is { Operator: "LIKE", Negated: false } && text(condition.Value) is { Length: > 0 } pattern && pattern[0] is not ('%' or '_');

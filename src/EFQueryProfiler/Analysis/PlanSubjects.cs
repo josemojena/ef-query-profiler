@@ -44,8 +44,11 @@ internal sealed record ReadSubject(int Step, PlanStep Node, CatalogTable? Table,
     public bool Unanalyzed => Table is { Analyzed: false };
     public bool Stale => Table is { Analyzed: true, Modified: { } modified, AnalyzeAfter: { } after } && modified >= after;
 
-    /// <summary>No index serves the read, and one would: <see cref="Advice"/>.</summary>
-    public bool Missing => Advice is not null && Misfit is null;
+    /// <summary>No index serves the read, and one would find fewer rows: <see cref="Advice"/>.</summary>
+    public bool Missing => Advice is not null && Misfit is null && Narrowed;
+
+    /// <summary>A condition on the table could let an index find fewer rows, not only give them in order.</summary>
+    public bool Narrowed { get; init; }
 
     /// <summary>An index leads with a column the query looks up, yet the plan reads every row.</summary>
     public bool Served { get; init; }
@@ -139,6 +142,7 @@ internal static class PlanSubjects
                 Wanted = wanted,
                 Advice = advice,
                 Served = !wanted.IsEmpty && advice is null,
+                Narrowed = IndexAdvisor.Narrows(input),
                 Misfit = advice is null ? null : IndexAdvisor.MisfitLookup(input),
                 BuriedIn = advice is null ? null : BuriedIndex(table, wanted),
                 Like = context.Hints.Sql.Blocks.SelectMany(b => b.Conditions)

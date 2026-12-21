@@ -4,7 +4,8 @@ A development-time profiler for EF Core. For every request your app serves, it s
 EF Core ran, how long each query took, how many rows it read, and the line of your code that ran
 it. It finds N+1 loops, repeated queries and slow ones, and suggests the LINQ that fixes each
 loop. It reads each statement for hints, such as a `LIKE` no index can use, and on PostgreSQL
-shows the plan the database would choose for it. It shows all this in a browser panel at
+shows the plan the database would choose for it, what its tables' indexes and statistics say
+about it, and the index that would help, as SQL and as `HasIndex` for your model. It shows all this in a browser panel at
 `/_profiler` and, if you want, as one line per request in the terminal.
 
 > Prerelease. The API can still change before 1.0.

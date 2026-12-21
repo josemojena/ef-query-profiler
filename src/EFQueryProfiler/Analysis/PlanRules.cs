@@ -29,10 +29,10 @@ internal static class PlanRules
     public static readonly ImmutableArray<PlanRule> All =
     [
         Read("full-scan-missing-index", "*", Problem, null,
-            r => r.Full && r.Missing && !r.Buried && !r.Small && !r.Inner && !r.Write,
+            r => r.Full && r.Missing && !r.Buried && !r.Small && !r.Inner && !r.Write && !r.Broad,
             r => $"Reads every row of {Q(r.Name)} to find the ones it wants: no index has {Columns(r)}.", IndexFix),
         Read("full-scan-small-table", "*", Info, null,
-            r => r.Full && r.Missing && !r.Buried && r.Small && !r.Inner,
+            r => r.Full && r.Missing && !r.Buried && r.Small && !r.Inner && !r.Broad,
             r => $"Reads all {N(r.Rows)} rows of {Q(r.Name)}: cheap at this size, but no index has {Columns(r)}, so it will read every row as the table grows.", IndexFix),
         Read("full-scan-index-skipped", "postgres", Warning, "indexes-examine.html",
             r => r.Full && r.Served && !r.Broad && !r.Small && !r.Measured && !r.Unanalyzed && !r.Stale,
@@ -45,7 +45,7 @@ internal static class PlanRules
             r => r.Inner && (r.Full || r.IndexFull) && r.Missing && !r.Buried,
             r => $"Reads {Q(r.Name)} again for every row it is joined with: no index has {Columns(r)}.", IndexFix),
         Read("write-scan", "*", Problem, null,
-            r => r.Write && r.Full && r.Missing && !r.Small,
+            r => r.Write && r.Full && r.Missing && !r.Small && !r.Broad,
             r => $"Reads every row of {Q(r.Name)} to find the rows to change: no index has {Columns(r)}.", IndexFix),
         Read("full-index-scan", "*", Warning, null,
             r => r.IndexFull && !r.Inner && r.Filtered && !r.Small && !r.Limited,
@@ -54,7 +54,7 @@ internal static class PlanRules
             .Where(s => s.Sortable && s.Limited)
             .Select(s => new PlanHint(
                 $"Sorts every matching row to return the first ones: an index on {Names(s.Advice!.Columns)} gives them in order and stops at the limit.",
-                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice)))),
+                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice, c)))),
         Index("redundant-index", "*", Info, null,
             i => i.Redundant,
             i => $"The index {Q(i.Index.Name)} on {Q(i.Table.Name)} is the start of {Q(i.Other!.Name)}, which serves the same queries a little slower: one index fewer to update on every write.", DropIndex),
@@ -89,11 +89,11 @@ internal static class PlanRules
             .Where(s => s.Unserved is { Leading: not null })
             .Select(s => new PlanHint(
                 $"LIKE with a fixed start on {Q(s.Condition.Column.Name)} could read a range of {Q(s.Unserved!.Value.Leading!.Name)}, but the column sorts by a language's rules: only an index with text_pattern_ops, or the C collation, serves LIKE.",
-                Table: s.Table?.Name, Column: s.Condition.Column.Name, Fix: PatternOps(s.Table!, s.Unserved.Value.Column, s.Unserved.Value.Type)))),
+                Table: s.Table?.Name, Column: s.Condition.Column.Name, Fix: PatternOps(s.Table!, s.Unserved.Value.Column, s.Unserved.Value.Type, c)))),
         Read("full-scan-needs-pattern-ops", "postgres", Warning, "indexes-opclass.html",
             r => r.PatternOpsNeeded && (r.Full || r.IndexFull) && !r.Small,
             r => $"Reads every row of {Q(r.Name)} for a LIKE with a fixed start on {Q(r.Like!.Value.Column)}: the column sorts by a language's rules, so only an index with {IndexAdvisor.PatternClass(r.Like.Value.Type)}, or the C collation, serves LIKE.",
-            r => PatternOps(r.Table!, r.Like!.Value.Column, r.Like.Value.Type)),
+            (r, c) => PatternOps(r.Table!, r.Like!.Value.Column, r.Like.Value.Type, c)),
         Read("full-scan-pattern-ops-index", "postgres", Warning, "indexes-opclass.html",
             r => r.PatternOpsKey && r.Full && !r.Small,
             r => $"Reads every row of {Q(r.Name)} although {Q(r.Misfit!.Value.Index.Name)} leads with {Q(r.Misfit.Value.Key.Column)}: its operator class, {r.Misfit.Value.Key.OperatorClass}, serves = and LIKE but not <, <=, >, >= or ORDER BY, which need an index with the default operator class as well.", IndexFix),
@@ -104,12 +104,12 @@ internal static class PlanRules
             .Where(s => s.PatternOpsKey && s.Limited)
             .Select(s => new PlanHint(
                 $"Sorts every matching row to return the first ones: {Q(s.Misfit!.Value.Index.Name)} holds {Q(s.Misfit.Value.Key.Column)} with {s.Misfit.Value.Key.OperatorClass}, which has no <, the operator ORDER BY sorts with, so the index cannot give the rows in order. An index with the default operator class gives them in order and stops at the limit.",
-                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice)))),
+                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice, c)))),
         new("sort-collation-index", "postgres", Warning, Manual + "indexes-collations.html", c => PlanSubjects.Sorts(c)
             .Where(s => s.CollationKey && s.Limited)
             .Select(s => new PlanHint(
                 $"Sorts every matching row to return the first ones: {Q(s.Misfit!.Value.Index.Name)} holds {Q(s.Misfit.Value.Key.Column)} in the collation {Q(s.Misfit.Value.Key.Collation)}, not the column's {Q(s.Misfit.Value.Key.ColumnCollation)}, so it cannot give the rows in the column's order. An index in the column's collation gives them in order and stops at the limit.",
-                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice)))),
+                Table: s.Table?.Name, Step: s.Step, Fix: IndexFix(s.Advice, c)))),
         new("partial-index-parameter", "postgres", Warning, Manual + "indexes-partial.html", c => PlanSubjects.Conditions(c)
             .Where(s => s.Partial is not null && c.Prepares)
             .Select(s => new PlanHint(
@@ -121,7 +121,7 @@ internal static class PlanRules
             .Where(k => !k.Indexed)
             .Select(k => new PlanHint(
                 $"{Q(k.Table.Name)}.{Names(k.Key.Columns.Select(n => new IndexColumn(n)))} references {Q(k.Key.References.Table)} with no index: PostgreSQL does not create one, so a join on it, or a delete in {Q(k.Key.References.Table)}, reads all of {Q(k.Table.Name)}.",
-                "table", k.Table.Name, Fix: IndexFix(IndexAdvisor.Write(k.Table, k.Key.Columns.Select(n => new IndexColumn(n))))))),
+                "table", k.Table.Name, Fix: IndexFix(IndexAdvisor.Write(k.Table, k.Key.Columns.Select(n => new IndexColumn(n))), c)))),
         Index("invalid-index", "postgres", Problem, Manual + "sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY",
             i => !i.Index.Valid,
             i => $"The index {Q(i.Index.Name)} on {Q(i.Table.Name)} is invalid: queries ignore it, but every write still updates it.",
@@ -163,10 +163,10 @@ internal static class PlanRules
         _ => false,
     };
 
-    private static PlanRule Read(string id, string applies, Severity severity, string? docs, Func<ReadSubject, bool> when, Func<ReadSubject, string> message, Func<ReadSubject, HintFix?>? fix = null) =>
+    private static PlanRule Read(string id, string applies, Severity severity, string? docs, Func<ReadSubject, bool> when, Func<ReadSubject, string> message, Func<ReadSubject, PlanContext, HintFix?>? fix = null) =>
         new(id, applies, severity, docs is null ? null : Manual + docs, c => PlanSubjects.Reads(c)
             .Where(when)
-            .Select(r => new PlanHint(message(r), Table: r.Table?.Name ?? r.Name, Step: r.Step, Fix: fix?.Invoke(r))));
+            .Select(r => new PlanHint(message(r), Table: r.Table?.Name ?? r.Name, Step: r.Step, Fix: fix?.Invoke(r, c))));
 
     private static PlanRule Index(string id, string applies, Severity severity, string? docs, Func<IndexSubject, bool> when, Func<IndexSubject, string> message, Func<IndexSubject, HintFix?> fix) =>
         new(id, applies, severity, docs, c => PlanSubjects.Indexes(c)
@@ -184,12 +184,24 @@ internal static class PlanRules
                 Table: table.Name);
     }
 
-    private static HintFix? IndexFix(ReadSubject read) => IndexFix(read.Advice);
+    private static HintFix? IndexFix(ReadSubject read, PlanContext context) => IndexFix(read.Advice, context);
 
-    private static HintFix? IndexFix(IndexAdvice? advice) =>
-        advice is null ? null : new HintFix("index", $"Add an index on {Names(advice.Columns)} of {Q(advice.Table)}.", Sql: advice.Sql);
+    /// <summary>The index in SQL, and as HasIndex when the model maps its table and columns without doubt.</summary>
+    private static HintFix? IndexFix(IndexAdvice? advice, PlanContext context)
+    {
+        if (advice is null)
+            return null;
+        return EfIndex.For(context.Hints.Query.Model, advice.Schema, advice.Table, advice.Columns, advice.Name) switch
+        {
+            { Declared: { } declared } => new HintFix(
+                "index",
+                $"The model already declares {Q(declared)} on {Names(advice.Columns)}, and the database does not have it: a migration is pending. Apply it with dotnet ef database update."),
+            { Code: { } code } ef => new HintFix("index", $"Add an index on {Names(advice.Columns)} to the {ef.Entity} entity, then add a migration.", code, advice.Sql),
+            _ => new HintFix("index", $"Add an index on {Names(advice.Columns)} of {Q(advice.Table)}.", Sql: advice.Sql),
+        };
+    }
 
-    private static HintFix? Analyze(ReadSubject read) =>
+    private static HintFix? Analyze(ReadSubject read, PlanContext context) =>
         read.Table is not { } table ? null
         : new HintFix("analyze", "Gather fresh statistics on the table, so the plan counts rows right.", Sql: $"ANALYZE {Q(table.Schema)}.{Q(table.Name)};");
 
@@ -197,14 +209,15 @@ internal static class PlanRules
         subject.Index.Unique || subject.Index.Primary ? null
         : new HintFix("drop-index", "Remove it, and its HasIndex in the model if it has one.", Sql: $"DROP INDEX {Q(subject.Table.Schema)}.{Q(subject.Index.Name)};");
 
-    private static HintFix PatternOps(CatalogTable table, string column, string? type)
+    private static HintFix PatternOps(CatalogTable table, string column, string? type, PlanContext context)
     {
         var operatorClass = IndexAdvisor.PatternClass(type);
         var name = $"IX_{table.Name}_{column}_pattern";
         return new HintFix(
             "pattern-ops",
             $"An index with {operatorClass} serves LIKE with a fixed start and =, but not <, > or ORDER BY, which need a plain index.",
-            Sql: $"CREATE INDEX {Q(name)} ON {Q(table.Schema)}.{Q(table.Name)} ({Q(column)} {operatorClass});");
+            EfIndex.For(context.Hints.Query.Model, table.Schema, table.Name, [new IndexColumn(column)], name, operatorClass)?.Code,
+            $"CREATE INDEX {Q(name)} ON {Q(table.Schema)}.{Q(table.Name)} ({Q(column)} {operatorClass});");
     }
 
     private static string Columns(ReadSubject read) => Names(read.Advice?.Columns ?? read.Wanted);

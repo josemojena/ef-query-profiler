@@ -1,6 +1,9 @@
 using System.Collections.Immutable;
 using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Samples.Shared.Data;
 
 namespace EFQueryProfiler.Tests.Analysis;
 
@@ -17,6 +20,7 @@ public sealed class PlanRulesTests
     {
         var big = Run(ByEmail, Plan(Scan("Users", rows: 1)), Users(50_000));
         var small = Run(ByEmail, Plan(Scan("Users", rows: 1)), Users(50));
+        var smallAndMost = Run(ByEmail, Plan(Scan("Users", rows: 45)), Users(50));
 
         var missing = Assert.Single(big, f => f.Rule == "full-scan-missing-index");
         Assert.Equal("Reads every row of \"Users\" to find the ones it wants: no index has \"Email\".", missing.Message);
@@ -24,6 +28,32 @@ public sealed class PlanRulesTests
         Assert.DoesNotContain(big, f => f.Rule == "full-scan-small-table");
         Assert.Equal("Reads all 50 rows of \"Users\": cheap at this size, but no index has \"Email\", so it will read every row as the table grows.", Assert.Single(small, f => f.Rule == "full-scan-small-table").Message);
         Assert.DoesNotContain(small, f => f.Rule == "full-scan-missing-index");
+        Assert.DoesNotContain(smallAndMost, f => f.Rule == "full-scan-small-table");
+    }
+
+    [Theory]
+    [InlineData("""SELECT u."Id", u."Name" FROM "Users" AS u""", "")]
+    [InlineData("""SELECT u."Id", u."Name" FROM "Users" AS u ORDER BY u."Name" """, "")]
+    [InlineData("""SELECT u."Id" FROM "Users" AS u WHERE u."Name" LIKE '%ab%'""", "")]
+    [InlineData("""SELECT u."Id" FROM "Users" AS u WHERE u."Name" LIKE '%ab%' ORDER BY u."Name" LIMIT 10""", "sort-without-index")]
+    public void An_index_is_never_asked_for_only_because_every_row_is_read(string sql, string rules)
+    {
+        // Few rows expected, so only the missing narrowing condition keeps the index out.
+        var plan = Plan(Step("Limit", StepKind.Limit, Step("Sort", StepKind.Sort, Scan("Users", rows: 100))));
+
+        var found = Run(sql, sql.Contains("LIMIT", StringComparison.Ordinal) ? plan : Plan(Scan("Users", rows: 100)), Users(50_000));
+
+        Assert.Equal(rules, string.Join(" ", found.Where(f => f.Fix?.Kind == "index").Select(f => f.Rule)));
+    }
+
+    [Theory]
+    [InlineData(10, "full-scan-missing-index")]
+    [InlineData(45_000, "")]
+    public void An_index_is_not_asked_for_when_most_rows_match(double rows, string rules)
+    {
+        var found = Run(ByEmail, Plan(Scan("Users", rows: rows)), Users(50_000));
+
+        Assert.Equal(rules, string.Join(" ", found.Where(f => f.Fix?.Kind == "index").Select(f => f.Rule)));
     }
 
     [Theory]
@@ -130,7 +160,10 @@ public sealed class PlanRulesTests
         var found = Run(sql, plan, Users(50_000));
         var indexed = Run(sql, plan with { Steps = [Step("Update", StepKind.Write, Scan("Users", Access.Index, 1, "IX_Users_Email"))] }, Users(50_000, Btree("IX_Users_Email", "Email")));
 
+        var most = Run(sql, plan with { Steps = [Step("Update", StepKind.Write, Scan("Users", rows: 40_000))] }, Users(50_000));
+
         Assert.Equal(["write-scan"], found.Select(f => f.Rule));
+        Assert.Empty(most);
         Assert.Equal("Reads every row of \"Users\" to find the rows to change: no index has \"Email\".", found[0].Message);
         Assert.Empty(indexed);
     }
@@ -209,6 +242,20 @@ public sealed class PlanRulesTests
             Assert.Single(plain, f => f.Rule == "prefix-needs-pattern-ops").Message);
         Assert.DoesNotContain(plain, f => f.Rule == "full-scan-needs-pattern-ops");
         Assert.DoesNotContain(pattern.Concat(bytes).Concat(hidden).Concat(anyFirst), f => f.Rule is "prefix-needs-pattern-ops" or "full-scan-needs-pattern-ops");
+    }
+
+    [Fact]
+    public void With_the_ef_core_model_the_index_fixes_come_as_hasindex_first()
+    {
+        const string sql = """SELECT u."Id" FROM "Users" AS u WHERE u."Name" LIKE @name""";
+        var english = Users(50_000) with { Columns = [new CatalogColumn("Name", "text", false, English)] };
+
+        var needs = Assert.Single(Run(sql, Plan(Scan("Users", rows: 10)), english, values: ("name", "ab%"), model: SampleModel), f => f.Rule == "full-scan-needs-pattern-ops");
+        var missing = Assert.Single(Run("""SELECT u."Id" FROM "Users" AS u WHERE u."Name" = @name""", Plan(Scan("Users", rows: 1)), Users(50_000), model: SampleModel), f => f.Rule == "full-scan-missing-index");
+
+        Assert.Equal("modelBuilder.Entity<User>()\n    .HasIndex(u => u.Name)\n    .HasDatabaseName(\"IX_Users_Name_pattern\")\n    .HasOperators(\"text_pattern_ops\");", needs.Fix!.Code);
+        Assert.Equal(("Add an index on \"Name\" to the User entity, then add a migration.", "modelBuilder.Entity<User>()\n    .HasIndex(u => u.Name);"), (missing.Fix!.Text, missing.Fix.Code));
+        Assert.StartsWith("CREATE INDEX \"IX_Users_Name\"", missing.Fix.Sql);
     }
 
     [Theory]
@@ -342,7 +389,7 @@ public sealed class PlanRulesTests
     }
 
     private static ImmutableArray<Finding> Run(
-        string sql, Plan plan, CatalogTable table, CatalogTable? other = null, Version? version = null, (string Name, object? Value) values = default, bool prepares = false)
+        string sql, Plan plan, CatalogTable table, CatalogTable? other = null, Version? version = null, (string Name, object? Value) values = default, bool prepares = false, IModel? model = null)
     {
         var shown = values.Name is not null;
         var query = new QueryRecord
@@ -355,10 +402,14 @@ public sealed class PlanRulesTests
             ValuesShown = shown,
             ParamNames = shown ? ["@" + values.Name] : [],
             Params = shown ? [values.Value] : [],
+            Model = model,
         };
         ImmutableArray<CatalogTable> tables = other is null ? [table] : [table, other];
         return PlanRules.Findings(new PlanContext(new HintContext(query, SqlQuery.Parse(sql)), plan, tables, version ?? new Version(18, 0), prepares));
     }
+
+    private static readonly IModel SampleModel =
+        new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost").Options).Model;
 
     private static Plan Plan(params PlanStep[] steps) => new("postgres", "18.0", false, false, false, null, [.. steps], "[]");
 
