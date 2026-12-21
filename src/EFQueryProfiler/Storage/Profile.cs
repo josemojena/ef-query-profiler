@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Data.Common;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -53,7 +54,15 @@ internal sealed record QueryRecord
     public required string Fingerprint { get; init; }
     public required double StartMs { get; init; }
     public double? DurationMs { get; init; }
+    /// <summary>
+    /// From the end of the execution to the reader's disposal: the provider reading rows and EF Core
+    /// building objects from them, interleaved, plus the app's own work between rows when it streams them.
+    /// </summary>
     public double? ReadMs { get; init; }
+    /// <summary>The rows the database sent, known only when the app read them all.</summary>
+    public int? Rows { get; init; }
+    /// <summary>The rows a write changed.</summary>
+    public int? ChangedRows { get; init; }
     public required QueryOutcome Outcome { get; init; }
     public RecordError? Error { get; init; }
     /// <summary>The app's line that ran the query, innermost only: frames further out may be stale.</summary>
@@ -63,7 +72,10 @@ internal sealed record QueryRecord
     [JsonIgnore] public CommandSource Source { get; init; }
 }
 
-internal sealed record RecordError(string Message, string? Code);
+internal sealed record RecordError(string Message, string? Code)
+{
+    public static RecordError From(Exception exception) => new(exception.GetType().Name, (exception as DbException)?.SqlState);
+}
 
 /// <summary>A line of the app's code; <see cref="File"/> is relative to the project root, with forward slashes.</summary>
 internal sealed record OriginFrame(string File, int Line, int? Column, string? Fn);

@@ -22,7 +22,10 @@ internal sealed class EfCoreCommandObserver(
         RelationalEventId.CommandExecuted,
         RelationalEventId.CommandError,
         RelationalEventId.CommandCanceled,
+        RelationalEventId.DataReaderClosing,
         RelationalEventId.DataReaderDisposing,
+        CoreEventId.QueryIterationFailed,
+        CoreEventId.QueryCanceled,
         RelationalEventId.ConnectionOpening,
         RelationalEventId.ConnectionClosed,
     }.Select(id => id.Name!).ToFrozenSet();
@@ -68,13 +71,26 @@ internal sealed class EfCoreCommandObserver(
         switch (payload)
         {
             case CommandExecutedEventData e:
-                End(e, QueryOutcome.Completed);
+                End(e, QueryOutcome.Completed, changedRows: e.ExecuteMethod == DbCommandMethod.ExecuteNonQuery && e.Result is int changed && changed >= 0 ? changed : null);
+                if (e.Result is DbDataReader)
+                    recorder.ReaderOpened(e.CommandId, e.Context?.GetType());
                 break;
             case CommandErrorEventData e:
-                End(e, QueryOutcome.Failed, new RecordError(e.Exception.GetType().Name, (e.Exception as DbException)?.SqlState));
+                End(e, QueryOutcome.Failed, RecordError.From(e.Exception));
+                recorder.FailedToExecute(e.ExecuteMethod, e.CommandSource, e.Exception);
                 break;
             case CommandEndEventData e when eventName == RelationalEventId.CommandCanceled.Name:
                 End(e, QueryOutcome.Cancelled);
+                recorder.FailedToExecute(e.ExecuteMethod, e.CommandSource, null);
+                break;
+            case DbContextTypeErrorEventData e when eventName == CoreEventId.QueryIterationFailed.Name:
+                recorder.ReadingStopped(e.ContextType, QueryOutcome.Failed, e.Exception);
+                break;
+            case DbContextTypeEventData e when eventName == CoreEventId.QueryCanceled.Name:
+                recorder.ReadingStopped(e.ContextType, QueryOutcome.Cancelled, null);
+                break;
+            case DataReaderClosingEventData e:
+                recorder.ReaderClosed(e.CommandId, ReaderEnd.Of(e.DataReader, e.ReadCount, e.RecordsAffected));
                 break;
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
                 recorder.BeginCommand(
@@ -92,12 +108,13 @@ internal sealed class EfCoreCommandObserver(
                 break;
         }
 
-        void End(CommandEndEventData e, QueryOutcome outcome, RecordError? error = null) =>
+        void End(CommandEndEventData e, QueryOutcome outcome, RecordError? error = null, int? changedRows = null) =>
             recorder.UpdateCommand(e.CommandId, command => command with
             {
                 Outcome = outcome,
                 DurationMs = e.Duration.TotalMilliseconds,
                 Error = error,
+                ChangedRows = changedRows,
             });
     }
 

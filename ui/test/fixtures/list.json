@@ -1,7 +1,7 @@
 [
     {
         "schemaVersion": 1,
-        "token": "f3e1de",
+        "token": "894eee",
         "kind": "api",
         "request": {
             "method": "GET",
@@ -12,15 +12,15 @@
             "status": 200
         },
         "outcome": "completed",
-        "startedAt": 1797861229945,
-        "durationMs": 40.49,
+        "startedAt": 1797862528572,
+        "durationMs": 39.37,
         "framework": {
             "name": "aspnetcore",
             "version": "10.0.12"
         },
         "summary": {
             "queryCount": 7,
-            "dbTimeMs": 11.76,
+            "dbTimeMs": 10.31,
             "operationCount": 7,
             "errorCount": 0
         },
@@ -28,7 +28,7 @@
     },
     {
         "schemaVersion": 1,
-        "token": "d1d5d5",
+        "token": "f6e86c",
         "kind": "api",
         "request": {
             "method": "GET",
@@ -39,15 +39,15 @@
             "status": 200
         },
         "outcome": "completed",
-        "startedAt": 1797861229635,
-        "durationMs": 60.81,
+        "startedAt": 1797862528252,
+        "durationMs": 62.23,
         "framework": {
             "name": "aspnetcore",
             "version": "10.0.12"
         },
         "summary": {
             "queryCount": 1,
-            "dbTimeMs": 8.01,
+            "dbTimeMs": 8.12,
             "operationCount": 1,
             "errorCount": 0
         },
@@ -55,7 +55,7 @@
     },
     {
         "schemaVersion": 1,
-        "token": "1dc32d",
+        "token": "b41e59",
         "kind": "api",
         "request": {
             "method": "GET",
@@ -66,8 +66,8 @@
             "status": 200
         },
         "outcome": "completed",
-        "startedAt": 1797861229376,
-        "durationMs": 0.43,
+        "startedAt": 1797862527987,
+        "durationMs": 0.41,
         "framework": {
             "name": "aspnetcore",
             "version": "10.0.12"

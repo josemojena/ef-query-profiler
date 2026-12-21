@@ -53,6 +53,12 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(text(page({ view: "stats", stats: stats as Stats })), /By model Model Operations Time Users 2 [\d.]+ ms Posts 6 [\d.]+ ms/);
   });
 
+  it("shows the rows each query read", () => {
+    const queries = text(page({ profile: nplus1 as Profile }));
+    assert.match(queries, /Users\.ToListAsync 6 /);
+    assert.match(queries, /N\+1 ×6 Posts\.ToListAsync · 6 times from the same place 6 × 2 /);
+  });
+
   it("shows the line each query came from", () => {
     const html = text(page({ profile: nplus1 as Profile }));
     assert.match(html, /samples\/Shared\/Lab\/UserPostsQueries\.cs:10 open in editor/);

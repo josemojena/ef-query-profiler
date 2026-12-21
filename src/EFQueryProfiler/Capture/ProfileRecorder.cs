@@ -21,6 +21,9 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private readonly List<RecordedOperation> _operations = [];
     private readonly Dictionary<QueryProfiler.OperationScope, int> _scopes = [];
     private readonly Dictionary<Guid, int> _lastOperation = [];
+    private readonly List<(Guid Command, Type? Context)> _openReaders = [];
+    private readonly HashSet<Exception> _executionErrors = new(ReferenceEqualityComparer.Instance);
+    private int _executionsCancelled;
     private int _unrecorded;
     private bool _completed;
 
@@ -121,6 +124,72 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         {
             if (!_completed && _indexById.TryGetValue(id, out var index))
                 _commands[index] = update(_commands[index]);
+        }
+    }
+
+    /// <summary>The app is now enumerating this query's rows, which EF Core reads one by one.</summary>
+    public void ReaderOpened(Guid commandId, Type? context)
+    {
+        lock (_lock)
+            _openReaders.Add((commandId, context));
+    }
+
+    /// <summary>
+    /// A query that failed before giving a reader. EF Core then reports the same failure again
+    /// as a query that stopped, which must not fall on a reader still open around it.
+    /// </summary>
+    public void FailedToExecute(DbCommandMethod commandMethod, CommandSource source, Exception? exception)
+    {
+        if (commandMethod != DbCommandMethod.ExecuteReader || source == CommandSource.SaveChanges)
+            return;
+        lock (_lock)
+        {
+            if (exception is null)
+                _executionsCancelled++;
+            else
+                _executionErrors.Add(exception);
+        }
+    }
+
+    /// <summary>EF Core stopped reading a query's rows. It names the context type, not the reader.</summary>
+    public void ReadingStopped(Type context, QueryOutcome outcome, Exception? exception)
+    {
+        lock (_lock)
+        {
+            if (exception is null ? TakeCancelledExecution() : _executionErrors.Remove(exception))
+                return;
+            var readers = _openReaders.Where(reader => reader.Context == context).ToList();
+            foreach (var (command, _) in readers)
+            {
+                if (_completed || !_indexById.TryGetValue(command, out var index))
+                    continue;
+                // With several readers open the failure cannot be pinned on one: their rows become unknown.
+                _commands[index] = readers.Count == 1
+                    ? _commands[index] with { ReadInterrupted = true, Outcome = outcome, Error = exception is null ? null : RecordError.From(exception) }
+                    : _commands[index] with { ReadInterrupted = true };
+            }
+        }
+    }
+
+    private bool TakeCancelledExecution()
+    {
+        if (_executionsCancelled == 0)
+            return false;
+        _executionsCancelled--;
+        return true;
+    }
+
+    public void ReaderClosed(Guid commandId, ReaderEnd end)
+    {
+        lock (_lock)
+        {
+            _openReaders.RemoveAll(reader => reader.Command == commandId);
+            if (!_completed && _indexById.TryGetValue(commandId, out var index))
+                _commands[index] = _commands[index] with
+                {
+                    Rows = _commands[index].ReadInterrupted ? null : end.Rows,
+                    ChangedRows = end.ChangedRows,
+                };
         }
     }
 

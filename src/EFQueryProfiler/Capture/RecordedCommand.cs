@@ -11,6 +11,10 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public RecordError? Error { get; init; }
     public OriginFrame? Origin { get; init; }
     public int? Operation { get; init; }
+    public int? Rows { get; init; }
+    public int? ChangedRows { get; init; }
+    /// <summary>EF Core stopped reading this query's rows because of an error or a cancellation.</summary>
+    public bool ReadInterrupted { get; init; }
 
     public QueryRecord ToQueryRecord(string id, string? operationId = null) => new()
     {
@@ -23,6 +27,8 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         StartMs = Math.Round(StartMs, 2),
         DurationMs = DurationMs is { } duration ? Math.Round(duration, 2) : null,
         ReadMs = ReadMs is { } read ? Math.Round(read, 2) : null,
+        Rows = Rows,
+        ChangedRows = ChangedRows,
         Outcome = Outcome,
         Error = Error,
         Origin = Origin is { } origin ? [origin] : null,
