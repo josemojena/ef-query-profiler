@@ -24,6 +24,8 @@ public sealed class RowsTests(PostgresFixture postgres)
             await db.Users.OrderBy(u => u.Id).FirstOrDefaultAsync(ct);
             await db.Users.CountAsync(ct);
             await db.Users.OrderBy(u => u.Id).Take(2).Include(u => u.Posts).ToListAsync(ct);
+            // Rolled back, so tests reading the same users in parallel never see these.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             db.Users.AddRange(new User { Name = "Rows test" }, new User { Name = "Rows test" }, new User { Name = "Rows test" });
             await db.SaveChangesAsync(ct);
             await db.Users.Where(u => u.Name == "Rows test").ExecuteUpdateAsync(s => s.SetProperty(u => u.Name, "Rows test 2"), ct);

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Builder;
@@ -26,6 +27,7 @@ internal static class ProfilerApi
 
         api.MapGet("/profiles", ListProfiles);
         api.MapGet("/profiles/{token}", GetProfile);
+        api.MapGet("/profiles/{token}/fixes", GetFixes);
         api.MapDelete("/profiles", ClearProfiles);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
@@ -72,6 +74,11 @@ internal static class ProfilerApi
             return TypedResults.Accepted((string?)null);
         return TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
     }
+
+    private static Results<JsonHttpResult<Dictionary<string, N1Fix>>, JsonHttpResult<ApiError>> GetFixes(string token, ProfileHistory history, SourceOrigin origins) =>
+        history.Find(token) is { } profile
+            ? TypedResults.Json(N1Advisor.Fixes(profile, origins.Root), ProfileJson.Default.DictionaryStringN1Fix)
+            : TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
 
     private static Results<ServerSentEventsResult<string>, StatusCodeHttpResult> Stream(
         ProfileEvents events, ProfileLimits limits, CancellationToken cancellationToken) =>

@@ -19,17 +19,18 @@ internal static class TerminalFormat
             + $" · {Count(summary.OperationCount, "operation")}{warnings} · {Ms(profile.DurationMs)} ms · {profile.Token}";
     }
 
-    public static List<string> Warnings(Profile profile)
+    public static List<string> Warnings(Profile profile, string? root = null)
     {
+        var fixes = profile.Warnings.Any(w => w.Kind == WarningKind.NPlusOne) ? N1Advisor.Fixes(profile, root) : [];
         var rows = profile.Warnings
             .Where(w => w.Kind != WarningKind.Truncated)
-            .Select(w => Describe(profile, w))
+            .Select(w => Describe(profile, w, fixes))
             .Distinct()
             .ToList();
         var shown = rows.Take(ShownWarnings).ToList();
         var width = shown.Select(row => row.What.Length).DefaultIfEmpty(0).Max();
 
-        var lines = shown.Select(row => $"{row.Name,-9}  {row.What.PadRight(width)}  {row.Where}".TrimEnd()).ToList();
+        var lines = shown.Select(row => $"{row.Name,-9}  {row.What.PadRight(width)}  {row.Where}{(row.Fix is null ? "" : "  " + row.Fix)}".TrimEnd()).ToList();
         if (rows.Count > ShownWarnings)
             lines.Add($"and {Count(rows.Count - ShownWarnings, "more warning")}");
         if (profile.Summary.UnrecordedQueries is { } unrecorded)
@@ -38,7 +39,7 @@ internal static class TerminalFormat
         return lines;
     }
 
-    private static (string Name, string What, string Where) Describe(Profile profile, Warning warning)
+    private static (string Name, string What, string Where, string? Fix) Describe(Profile profile, Warning warning, Dictionary<string, N1Fix> fixes)
     {
         var query = profile.Queries.FirstOrDefault(q => q.Id == warning.QueryIds.FirstOrDefault());
         var operation = query?.OpId is { } opId ? profile.Operations.FirstOrDefault(op => op.Id == opId) : null;
@@ -55,7 +56,9 @@ internal static class TerminalFormat
             _ => "slow",
         };
         var where = query?.Origin is [var frame, ..] ? $"{frame.File}:{frame.Line.ToString(CultureInfo.InvariantCulture)}" : "";
-        return (name, $"{subject}, {amount}", where);
+        var best = warning.Kind == WarningKind.NPlusOne && fixes.TryGetValue(query?.Id ?? "", out var fix) && fix is { Confidence: not FixConfidence.Low, Options: [var option, ..] } ? option : null;
+        var advice = best is null ? null : $"→ {best.Short}: {Count(best.Queries, "query", "queries")} instead of {best.Instead.ToString(CultureInfo.InvariantCulture)}";
+        return (name, $"{subject}, {amount}", where, advice);
     }
 
     private static string ShortSql(string sql)

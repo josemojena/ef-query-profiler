@@ -14,6 +14,7 @@ public static class QueryLab
             lab.MapGet("/fixed", (AppDbContext db, CancellationToken ct) => UserPostsQueries.ProjectionAsync(db, ct));
             lab.MapGet("/include", (AppDbContext db, CancellationToken ct) => UserPostsQueries.IncludeAsync(db, ct));
             lab.MapGet("/split", (AppDbContext db, CancellationToken ct) => UserPostsQueries.SplitQueryAsync(db, ct));
+            lab.MapGet("/contains", (AppDbContext db, CancellationToken ct) => UserPostsQueries.ContainsAsync(db, ct));
             return lab;
         }
     }

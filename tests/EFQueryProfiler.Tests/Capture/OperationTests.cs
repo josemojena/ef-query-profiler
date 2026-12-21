@@ -4,6 +4,7 @@ using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Samples.Shared.Data;
 using Samples.Shared.Lab;
@@ -26,6 +27,8 @@ public sealed class OperationTests(PostgresFixture postgres)
             foreach (var _ in db.Posts.AsNoTracking()) { }
             await foreach (var _ in db.Users.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct)) { }
             await db.Users.FindAsync([int.MaxValue], ct);
+            // Rolled back, so tests reading the same users in parallel never see it.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             db.Users.Add(new User { Name = "Operation test" });
             await db.SaveChangesAsync(ct);
             await db.Users.Where(u => u.Name == "Operation test").ExecuteDeleteAsync(ct);
@@ -128,6 +131,39 @@ public sealed class OperationTests(PostgresFixture postgres)
 
         Assert.Equal("CountAsync", Assert.Single(profile.Operations).Action);
         Assert.Equal(12, Assert.Single(profile.Queries[0].Origin!.Value).Line);
+    }
+
+    [Fact]
+    public void A_connection_opened_by_BeginTransaction_hands_no_call_to_the_next_command()
+    {
+        var recorder = Recorders.Create();
+        var connection = Guid.NewGuid();
+
+        recorder.ConnectionOpening(connection, new CallSite(new OriginFrame("src/Users.cs", 12, null, null), "BeginTransactionAsync", OnDatabase: true));
+        recorder.Begin(Guid.NewGuid(), "SELECT count(*)::int FROM \"Users\"", connection);
+        var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
+
+        Assert.Empty(profile.Operations);
+        Assert.Null(profile.Queries[0].Origin);
+    }
+
+    [Fact]
+    public void Every_batch_of_one_SaveChanges_is_part_of_the_call_the_app_made()
+    {
+        var recorder = Recorders.Create();
+        var connection = Guid.NewGuid();
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=unused").Options);
+
+        recorder.SaveChangesStarting(db, new CallSite(new OriginFrame("src/Users.cs", 30, null, null), "SaveChangesAsync"));
+        foreach (var _ in Enumerable.Range(0, 2))
+            recorder.BeginCommand(
+                Guid.NewGuid(), CommandText.Capture("INSERT INTO \"Users\" (\"Name\") VALUES (@p0)", "", [], false, 1_000),
+                DbCommandMethod.ExecuteReader, CommandSource.SaveChanges, connection, context: db);
+        var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
+
+        var operation = Assert.Single(profile.Operations);
+        Assert.Equal(("SaveChangesAsync", 30), (operation.Action, operation.Origin!.Value[0].Line));
+        Assert.Equal(["q_1", "q_2"], operation.QueryIds);
     }
 
     [Fact]

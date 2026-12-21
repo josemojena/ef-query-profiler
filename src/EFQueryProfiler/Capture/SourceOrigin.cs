@@ -4,10 +4,13 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using EFQueryProfiler.Storage;
 
+using Microsoft.EntityFrameworkCore.Infrastructure;
+
 namespace EFQueryProfiler.Capture;
 
 /// <summary>Where a query came from: the app's line and, when the stack shows it, the EF Core method it called there.</summary>
-internal sealed record CallSite(OriginFrame Origin, string? Action);
+/// <param name="OnDatabase">The app called a method of <c>Database</c>, such as BeginTransaction, which runs no query of its own.</param>
+internal sealed record CallSite(OriginFrame Origin, string? Action, bool OnDatabase = false);
 
 /// <summary>
 /// Finds the line of the app's code behind a query. The app's code is whatever was compiled from
@@ -49,12 +52,16 @@ internal sealed partial class SourceOrigin(string root, bool captureStacks)
             if (Relative(frame.GetFileName()) is { } file)
             {
                 var origin = new OriginFrame(file, frame.GetFileLineNumber(), frame.GetFileColumnNumber() is > 0 and var column ? column : null, Name(method));
-                return new CallSite(origin, called is null ? null : Action(called));
+                return new CallSite(origin, called is null ? null : Action(called), called is not null && OnDatabase(called));
             }
             called = method;
         }
         return null;
     }
+
+    private static bool OnDatabase(MethodBase called) =>
+        called.DeclaringType == typeof(DatabaseFacade)
+        || called.IsStatic && called.GetParameters() is [{ ParameterType: var first }, ..] && first == typeof(DatabaseFacade);
 
     private static string Action(MethodBase called) => called.Name switch
     {

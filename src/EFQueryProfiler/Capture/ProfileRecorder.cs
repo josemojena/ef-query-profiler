@@ -5,6 +5,7 @@ using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace EFQueryProfiler.Capture;
@@ -18,6 +19,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private readonly List<RecordedCommand> _commands = [];
     private readonly Dictionary<Guid, int> _indexById = [];
     private readonly Dictionary<Guid, CallSite> _openedFrom = [];
+    private readonly Dictionary<DbContext, CallSite> _savingFrom = new(ReferenceEqualityComparer.Instance);
     private readonly List<RecordedOperation> _operations = [];
     private readonly Dictionary<QueryProfiler.OperationScope, int> _scopes = [];
     private readonly Dictionary<Guid, int> _lastOperation = [];
@@ -33,7 +35,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
 
     public static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
 
-    private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+    public double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
     /// <summary>
     /// Where the app's code was when EF Core opened a connection. Opening a physical connection
@@ -43,10 +45,26 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     {
         lock (_lock)
         {
-            if (site is null)
+            // A connection opened for a transaction or by the app itself is not opened for the next command.
+            if (site is null or { OnDatabase: true })
                 _openedFrom.Remove(connectionId);
             else
                 _openedFrom[connectionId] = site;
+        }
+    }
+
+    /// <summary>
+    /// Where the app called SaveChanges. Its commands run after an await of EF Core's own, without
+    /// the app's code on their stack, and the connection may already be open, as in a transaction.
+    /// </summary>
+    public void SaveChangesStarting(DbContext context, CallSite? site)
+    {
+        lock (_lock)
+        {
+            if (site is null)
+                _savingFrom.Remove(context);
+            else
+                _savingFrom[context] = site;
         }
     }
 
@@ -67,14 +85,22 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         CommandSource source,
         Guid connectionId = default,
         CallSite? site = null,
-        QueryProfiler.OperationScope? scope = null)
+        QueryProfiler.OperationScope? scope = null,
+        DbContext? context = null,
+        double? startMs = null)
     {
-        var startMs = ElapsedMs;
+        startMs ??= ElapsedMs;
         lock (_lock)
         {
             if (_completed)
                 return;
             _openedFrom.Remove(connectionId, out var openedFrom);
+            if (site is null && source == CommandSource.SaveChanges && context is not null && _savingFrom.TryGetValue(context, out var saving))
+            {
+                site = saving;
+                // The next batches of the same SaveChanges join its operation through the connection.
+                _savingFrom[context] = saving with { Action = null };
+            }
             site ??= openedFrom;
             if (_commands.Count >= limits.QueriesPerProfile)
             {
@@ -82,10 +108,12 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
                 return;
             }
             _indexById[id] = _commands.Count;
-            _commands.Add(new RecordedCommand(text, commandMethod, source, startMs)
+            _commands.Add(new RecordedCommand(text, commandMethod, source, startMs.Value)
             {
                 Origin = site?.Origin,
                 Operation = OperationOf(text, source, connectionId, site, scope),
+                Context = context?.GetType(),
+                Model = context?.Model,
             });
         }
     }

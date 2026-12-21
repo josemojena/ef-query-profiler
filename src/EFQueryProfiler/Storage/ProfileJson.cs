@@ -17,6 +17,7 @@ namespace EFQueryProfiler.Storage;
 [JsonSerializable(typeof(ProfilerStats))]
 [JsonSerializable(typeof(ProfilerMeta))]
 [JsonSerializable(typeof(ApiError))]
+[JsonSerializable(typeof(Dictionary<string, N1Fix>))]
 [JsonSerializable(typeof(PageRequest))]
 [JsonSerializable(typeof(PageCreated))]
 [JsonSerializable(typeof(string))]

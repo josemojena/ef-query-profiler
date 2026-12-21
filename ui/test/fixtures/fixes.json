@@ -1,0 +1,98 @@
+{
+    "q_2": {
+        "operation": "Posts.ToListAsync",
+        "times": 6,
+        "origin": {
+            "file": "samples/Shared/Lab/UserPostsQueries.cs",
+            "line": 18,
+            "column": 13,
+            "fn": "UserPostsQueries.NPlusOneAsync"
+        },
+        "varying": {
+            "path": "AuthorId",
+            "values": [],
+            "count": 0
+        },
+        "source": {
+            "operation": "Users.ToListAsync",
+            "origin": {
+                "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                "line": 10,
+                "column": 9,
+                "fn": "UserPostsQueries.NPlusOneAsync"
+            },
+            "rows": 6
+        },
+        "relation": "Post.AuthorId points to User",
+        "options": [
+            {
+                "title": "In the query before",
+                "short": "projection",
+                "lines": [
+                    {
+                        "text": "var users = await db.Users"
+                    },
+                    {
+                        "text": "    // \u2026 your Where and OrderBy, as they are"
+                    },
+                    {
+                        "text": "    .Select(u => new"
+                    },
+                    {
+                        "text": "    {"
+                    },
+                    {
+                        "text": "        u.Id,"
+                    },
+                    {
+                        "text": "        u.Name,"
+                    },
+                    {
+                        "text": "        Posts = u.Posts.OrderBy(p => p.Id).Select(p => p.Title).ToList(),",
+                        "added": true
+                    },
+                    {
+                        "text": "    })"
+                    },
+                    {
+                        "text": "    .ToListAsync();"
+                    }
+                ],
+                "queries": 1,
+                "instead": 7,
+                "note": "Each user comes with its Posts; the loop goes. Projecting into a class of yours? Add the member there."
+            },
+            {
+                "title": "One query for all of them",
+                "short": "Contains",
+                "lines": [
+                    {
+                        "text": "var authorIds = users.Select(u => u.Id).ToList();"
+                    },
+                    {
+                        "text": "var posts = await db.Posts"
+                    },
+                    {
+                        "text": "    .Where(p => authorIds.Contains(p.AuthorId))"
+                    },
+                    {
+                        "text": "    .OrderBy(p => p.Id)"
+                    },
+                    {
+                        "text": "    .Select(p => new { p.AuthorId, p.Title })"
+                    },
+                    {
+                        "text": "    .ToListAsync();"
+                    },
+                    {
+                        "text": "var postsByAuthor = posts.ToLookup(p => p.AuthorId);"
+                    }
+                ],
+                "queries": 2,
+                "instead": 7,
+                "note": "Then take each one's with postsByAuthor[user.Id]: one with none gets an empty list. PostgreSQL gets the keys as one array parameter, so the SQL keeps one shape however many there are."
+            }
+        ],
+        "confidence": "high"
+    }
+}

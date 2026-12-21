@@ -26,6 +26,7 @@ internal sealed class EfCoreCommandObserver(
         RelationalEventId.DataReaderDisposing,
         CoreEventId.QueryIterationFailed,
         CoreEventId.QueryCanceled,
+        CoreEventId.SaveChangesStarting,
         RelationalEventId.ConnectionOpening,
         RelationalEventId.ConnectionClosed,
     }.Select(id => id.Name!).ToFrozenSet();
@@ -93,9 +94,14 @@ internal sealed class EfCoreCommandObserver(
                 recorder.ReaderClosed(e.CommandId, ReaderEnd.Of(e.DataReader, e.ReadCount, e.RecordsAffected));
                 break;
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
+                // EF Core's duration started before this event: the start is taken before the capture's own cost.
+                var startMs = recorder.ElapsedMs;
                 recorder.BeginCommand(
                     e.CommandId, Capture(e), e.ExecuteMethod, e.CommandSource, e.ConnectionId,
-                    origins.Capture() ?? origins.FromTag(e.Command.CommandText), QueryProfiler.CurrentOperation);
+                    origins.Capture() ?? origins.FromTag(e.Command.CommandText), QueryProfiler.CurrentOperation, e.Context, startMs);
+                break;
+            case DbContextEventData { Context: { } context } when eventName == CoreEventId.SaveChangesStarting.Name:
+                recorder.SaveChangesStarting(context, origins.Capture());
                 break;
             case ConnectionEventData e when eventName == RelationalEventId.ConnectionOpening.Name:
                 recorder.ConnectionOpening(e.ConnectionId, origins.Capture());

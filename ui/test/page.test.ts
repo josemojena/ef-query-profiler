@@ -10,6 +10,8 @@ import health from "./fixtures/health.json" with { type: "json" };
 import list from "./fixtures/list.json" with { type: "json" };
 import nplus1 from "./fixtures/nplus1.json" with { type: "json" };
 import stats from "./fixtures/stats.json" with { type: "json" };
+import fixes from "./fixtures/fixes.json" with { type: "json" };
+import type { N1Fix } from "../src/analysis/n1.js";
 
 // The fixtures are what the .NET API served for the MinimalApi sample: scripts/fixtures.sh.
 const page = (patch: Partial<PageState>): string =>
@@ -53,10 +55,20 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(text(page({ view: "stats", stats: stats as Stats })), /By model Model Operations Time Users 2 [\d.]+ ms Posts 6 [\d.]+ ms/);
   });
 
+  it("opens an N+1 on the LINQ that replaces its loop, with the evidence behind it", () => {
+    const analysis = { ...emptyAnalysis(), fixes: { fixes: fixes as Record<string, N1Fix> }, tabs: { q_2: "fix" as const } };
+    const html = page({ profile: nplus1 as Profile, expanded: new Set(["q_2"]), analysis });
+    assert.match(text(html), /Fix the N\+1 1 query instead of 7/);
+    assert.match(text(html), /once for each AuthorId \. They are the 6 rows Users\.ToListAsync read just before/);
+    assert.match(text(html), /Post\.AuthorId points to User in your EF Core model\. High confidence/);
+    assert.match(html, /<span class="added">.*Posts = u\.Posts\.OrderBy\(p =&gt; p\.Id\)\.Select\(p =&gt; p\.Title\)\.ToList\(\),<\/span>/);
+    assert.match(text(html), /One query for all of them 2 queries instead of 7/);
+  });
+
   it("shows the rows each query read", () => {
     const queries = text(page({ profile: nplus1 as Profile }));
     assert.match(queries, /Users\.ToListAsync 6 /);
-    assert.match(queries, /N\+1 ×6 Posts\.ToListAsync · 6 times from the same place 6 × 2 /);
+    assert.match(queries, /N\+1 ×6 Posts\.ToListAsync · 6 times from the same place Fix the N\+1 › 6 × 2 /);
   });
 
   it("shows the line each query came from", () => {
@@ -99,9 +111,10 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   });
 
-  it("offers no analysis the server does not have", () => {
+  it("offers the fix of an N+1, which needs only the model, but no plan the server cannot give", () => {
     const html = page({ profile: nplus1 as Profile });
-    assert.doesNotMatch(html, /Fix the N\+1|Explain ›/);
+    assert.match(html, /Fix the N\+1 ›/);
+    assert.doesNotMatch(html, /Explain ›/);
     const statsPage = text(page({ view: "stats", stats: stats as Stats }));
     assert.doesNotMatch(statsPage, /Analysis of the session/);
     assert.match(text(page({ view: "stats", stats: stats as Stats, analyzes: true })), /Analysis of the session/);

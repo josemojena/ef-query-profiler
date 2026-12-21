@@ -6,6 +6,9 @@ namespace EFQueryProfiler.Capture;
 
 internal sealed record CommandText(string Sql, string Fingerprint, ImmutableArray<object?> Params, string? DuplicateKey)
 {
+    /// <summary>The names of <see cref="Params"/>, in the same order.</summary>
+    public ImmutableArray<string> ParamNames { get; init; } = [];
+
     public static readonly CommandText Unavailable = new("[not shown]", "", [], null);
 
     public static CommandText Capture(
@@ -18,7 +21,10 @@ internal sealed record CommandText(string Sql, string Fingerprint, ImmutableArra
                 shown.Length > maxSqlLength ? shown[..maxSqlLength] + "…" : shown,
                 SqlShape.Fingerprint(sql),
                 showValues ? SqlPrivacy.ShowValues(sql, parameters) : [],
-                Privacy.DuplicateKey.Compute(sql, parameters));
+                Privacy.DuplicateKey.Compute(sql, parameters))
+            {
+                ParamNames = showValues ? [.. parameters.Select(p => p.Name)] : [],
+            };
         }
         catch (Exception)
         {

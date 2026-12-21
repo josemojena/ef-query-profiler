@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Data.Common;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace EFQueryProfiler.Storage;
 
@@ -68,6 +69,10 @@ internal sealed record QueryRecord
     /// <summary>The app's line that ran the query, innermost only: frames further out may be stale.</summary>
     public ImmutableArray<OriginFrame>? Origin { get; init; }
     [JsonIgnore] public string? DuplicateKey { get; init; }
+    [JsonIgnore] public ImmutableArray<string> ParamNames { get; init; } = [];
+    /// <summary>The DbContext that ran it, whose model names the tables and relations behind the SQL.</summary>
+    [JsonIgnore] public Type? Context { get; init; }
+    [JsonIgnore] public IModel? Model { get; init; }
     [JsonIgnore] public DbCommandMethod Method { get; init; }
     [JsonIgnore] public CommandSource Source { get; init; }
 }

@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "894eee",
+    "token": "c4ec12",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,8 +11,8 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797862528572,
-    "durationMs": 39.37,
+    "startedAt": 1797864591767,
+    "durationMs": 51.37,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
@@ -22,8 +22,8 @@
             "id": "op_1",
             "model": "Users",
             "action": "ToListAsync",
-            "startMs": 20.97,
-            "durationMs": 2.79,
+            "startMs": 19.88,
+            "durationMs": 3.09,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -40,8 +40,8 @@
             "id": "op_2",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 29.91,
-            "durationMs": 3.96,
+            "startMs": 37.17,
+            "durationMs": 5.07,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -58,8 +58,8 @@
             "id": "op_3",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 34.76,
-            "durationMs": 1.11,
+            "startMs": 43.43,
+            "durationMs": 1.72,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -76,8 +76,8 @@
             "id": "op_4",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 36.05,
-            "durationMs": 0.84,
+            "startMs": 45.46,
+            "durationMs": 0.94,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -94,8 +94,8 @@
             "id": "op_5",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 37.08,
-            "durationMs": 0.66,
+            "startMs": 46.7,
+            "durationMs": 2.26,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -112,8 +112,8 @@
             "id": "op_6",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 37.92,
-            "durationMs": 0.65,
+            "startMs": 49.32,
+            "durationMs": 0.85,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -130,8 +130,8 @@
             "id": "op_7",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 38.74,
-            "durationMs": 0.6,
+            "startMs": 50.5,
+            "durationMs": 0.76,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -152,9 +152,9 @@
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "params": [],
             "fingerprint": "798c80f5ac8c",
-            "startMs": 20.97,
-            "durationMs": 2.64,
-            "readMs": 0.15,
+            "startMs": 19.88,
+            "durationMs": 2.92,
+            "readMs": 0.17,
             "rows": 6,
             "outcome": "completed",
             "origin": [
@@ -172,9 +172,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 29.91,
-            "durationMs": 3.91,
-            "readMs": 0.05,
+            "startMs": 37.17,
+            "durationMs": 4.98,
+            "readMs": 0.09,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -192,9 +192,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 34.76,
-            "durationMs": 1.09,
-            "readMs": 0.02,
+            "startMs": 43.43,
+            "durationMs": 1.69,
+            "readMs": 0.03,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -212,9 +212,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 36.05,
-            "durationMs": 0.82,
-            "readMs": 0.02,
+            "startMs": 45.46,
+            "durationMs": 0.91,
+            "readMs": 0.03,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -232,9 +232,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 37.08,
-            "durationMs": 0.64,
-            "readMs": 0.02,
+            "startMs": 46.7,
+            "durationMs": 2.22,
+            "readMs": 0.04,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -252,9 +252,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 37.92,
-            "durationMs": 0.63,
-            "readMs": 0.02,
+            "startMs": 49.32,
+            "durationMs": 0.82,
+            "readMs": 0.03,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -272,9 +272,9 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 38.74,
-            "durationMs": 0.58,
-            "readMs": 0.02,
+            "startMs": 50.5,
+            "durationMs": 0.71,
+            "readMs": 0.05,
             "rows": 2,
             "outcome": "completed",
             "origin": [
@@ -303,7 +303,7 @@
     ],
     "summary": {
         "queryCount": 7,
-        "dbTimeMs": 10.31,
+        "dbTimeMs": 14.25,
         "operationCount": 7,
         "errorCount": 0
     }

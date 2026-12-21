@@ -42,6 +42,8 @@ export interface N1Fix {
     options: FixOption[];
     /** Why no single query replaces the loop, or what to know first. */
     note?: string;
+    /** How much of the fix rests on evidence: the model's relation, and the call the values came from. */
+    confidence?: "high" | "medium" | "low";
 }
 /** For each N+1 of a profile, by the id of its first query: what repeats, and how to stop it. */
 export declare function n1Fixes(profile: Profile, schema?: Schema): Record<string, N1Fix>;

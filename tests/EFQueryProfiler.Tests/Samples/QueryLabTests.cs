@@ -51,7 +51,8 @@ public sealed class MinimalApiQueryLabTests(WebApplicationFactory<Program> facto
     [Theory]
     [InlineData("/lab/include", 1)]
     [InlineData("/lab/split", 2)]
-    public async Task Include_and_split_query_return_the_same_users(string route, int expectedCommands)
+    [InlineData("/lab/contains", 2)]
+    public async Task Include_split_query_and_contains_return_the_same_users(string route, int expectedCommands)
     {
         var reference = await GetAsync("/lab/fixed");
         var other = await GetAsync(route);

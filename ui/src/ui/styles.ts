@@ -151,6 +151,8 @@ tr.tools > td { padding: 2px 8px 20px; border-bottom: 1px solid var(--line); }
 .fix-code .added { color: var(--ok); }
 .fix-code .str { color: var(--ok); }
 .fix-code .cm { color: var(--ink-3); }
+.confidence { display: inline-block; margin-left: 4px; font-size: 11.5px; color: var(--ink-3); }
+.confidence.high { color: var(--ok); }
 .after { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 .links { display: flex; gap: 14px; }
 td.rows { white-space: nowrap; font-variant-numeric: tabular-nums; }

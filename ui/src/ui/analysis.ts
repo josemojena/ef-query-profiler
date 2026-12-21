@@ -81,10 +81,9 @@ export function clue(view: AnalysisView, query: QueryRecord): string {
 }
 
 /** The way into the code that replaces an N+1, on its closed row. */
+// The fix comes from the EF Core model, so it needs no connection to the database.
 export const fixLink = (query: QueryRecord) =>
-  query.database
-    ? `<button class="explain-link" data-action="fix-open" data-id="${escape(query.id)}">Fix the N+1 ›</button>`
-    : "";
+  `<button class="explain-link" data-action="fix-open" data-id="${escape(query.id)}">Fix the N+1 ›</button>`;
 
 /** The way into a query's plan, on its closed row, when the database can be asked about it. */
 export function explainLink(query: QueryRecord): string {
@@ -137,14 +136,17 @@ function fixPane(view: AnalysisView, query: QueryRecord, root: string): string {
     frame ? `${lead}${escape(shortPath(frame.file, root))}:${frame.line}` : "";
   const { varying, source } = fix;
   const values =
-    varying &&
-    `${varying.values.map((value) => escape(JSON.stringify(value))).join(", ")}${varying.count > varying.values.length ? ", …" : ""}`;
+    varying?.values.length &&
+    `: ${varying.values.map((value) => escape(JSON.stringify(value))).join(", ")}${varying.count > varying.values.length ? ", …" : ""}`;
   const said = [
     `<b>${escape(fix.operation)}</b> ran ${fix.times} times${place(fix.origin, " from ")}`,
-    varying ? `, once for each <span class="mono">${escape(varying.path)}</span>: ${values}.` : ".",
+    varying ? `, once for each <span class="mono">${escape(varying.path)}</span>${values || ""}.` : ".",
     source
-      ? ` They are the ${source.rows} rows <b>${escape(source.operation)}</b> read just before${place(source.origin, ", at ")}${fix.relation ? `: ${escape(fix.relation)} in your schema` : ""}.`
-      : "",
+      ? ` They are the ${source.rows} rows <b>${escape(source.operation)}</b> read just before${place(source.origin, ", at ")}${fix.relation ? `: ${escape(fix.relation)} in your EF Core model` : ""}.`
+      : fix.relation
+        ? ` ${escape(fix.relation)} in your EF Core model.`
+        : "",
+    fix.confidence ? ` <span class="confidence ${fix.confidence}">${CONFIDENCE[fix.confidence]}</span>` : "",
   ].join("");
   const options = fix.options.map(
     (option) => `<div class="h">${escape(option.title)}<small>${saved(option)}</small></div>
@@ -153,6 +155,12 @@ function fixPane(view: AnalysisView, query: QueryRecord, root: string): string {
   );
   return `<div class="said"><span>${said}</span></div>${fix.note ? `<div class="said"><span>${escape(fix.note)}</span></div>` : ""}${options.join("")}`;
 }
+
+const CONFIDENCE = {
+  high: "High confidence: the relation and the call before are known",
+  medium: "Medium confidence: the relation is known, not where the values came from",
+  low: "Low confidence: no relation of the model explains the loop",
+} as const;
 
 // Strings and comments of a fix's code, in their colours.
 const codeHtml = (text: string) =>

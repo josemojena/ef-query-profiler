@@ -9,5 +9,6 @@ for name in health:/health fixed:/lab/fixed nplus1:/lab/nplus1; do
   sleep 0.2
   curl -s "$base/_profiler/api/profiles/$t" | python3 -m json.tool > "$out/${name%%:*}.json"
 done
+curl -s "$base/_profiler/api/profiles/$t/fixes" | python3 -m json.tool > "$out/fixes.json"
 curl -s "$base/_profiler/api/profiles?limit=3" | python3 -m json.tool > "$out/list.json"
 curl -s "$base/_profiler/api/stats" | python3 -m json.tool > "$out/stats.json"

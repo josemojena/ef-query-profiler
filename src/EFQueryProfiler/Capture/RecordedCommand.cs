@@ -1,5 +1,6 @@
 using EFQueryProfiler.Storage;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace EFQueryProfiler.Capture;
 
@@ -15,6 +16,8 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public int? ChangedRows { get; init; }
     /// <summary>EF Core stopped reading this query's rows because of an error or a cancellation.</summary>
     public bool ReadInterrupted { get; init; }
+    public Type? Context { get; init; }
+    public IModel? Model { get; init; }
 
     public QueryRecord ToQueryRecord(string id, string? operationId = null) => new()
     {
@@ -22,6 +25,9 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         OpId = operationId,
         Sql = Text.Sql,
         Params = Text.Params,
+        ParamNames = Text.ParamNames,
+        Context = Context,
+        Model = Model,
         Fingerprint = Text.Fingerprint,
         DuplicateKey = Text.DuplicateKey,
         StartMs = Math.Round(StartMs, 2),
