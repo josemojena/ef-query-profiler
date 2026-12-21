@@ -25,6 +25,10 @@ if (app.Environment.IsDevelopment())
 }
 ```
 
+Call `UseQueryProfiler()` right after `Build()`, before any code that queries the database at
+startup, such as migrations or seeding. When nobody listens, EF Core stops announcing some events
+for a second, and a pooled `DbContext` keeps that decision into the first requests.
+
 You don't need to change `AddDbContext`. The profiler works with `AddDbContext`,
 `AddDbContextPool` and `IDbContextFactory`, in Minimal APIs and in controllers. Run the app and
 open `/_profiler`.
@@ -85,7 +89,8 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
   `EF_QUERY_PROFILER_DISABLED=1` environment variable is set, even if your code calls
   `UseQueryProfiler()`.
 - The panel and its API answer only requests to `localhost`, `127.0.0.1` or `[::1]` that come
-  from the same machine.
+  from the same machine. An app in a container still records its requests, but a browser outside
+  the container sees no panel: open it from inside, or run the app on the host while you profile.
 - Parameter values, text literals and SQL comments are hidden unless EF Core itself would log
   them, which takes `EnableSensitiveDataLogging()`. The profiler never records query strings.
 - Profiles are kept only in memory: the last 100 requests, up to 32 MB.

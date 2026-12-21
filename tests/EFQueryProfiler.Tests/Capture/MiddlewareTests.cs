@@ -44,6 +44,47 @@ public sealed class MiddlewareTests
         });
     }
 
+    [Theory]
+    [InlineData("/site.css")]
+    [InlineData("/app.js")]
+    [InlineData("/logo.png")]
+    [InlineData("/font.woff2")]
+    [InlineData("/unchanged")]
+    public async Task Files_a_page_loads_that_ran_no_query_are_not_kept(string path)
+    {
+        await using var app = await ProfiledApp.StartAsync(MapFiles);
+
+        var response = await app.Client.GetAsync(path, Ct);
+        await app.Client.GetAsync("/data", Ct);
+
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotModified);
+        Assert.Equal(["/data"], app.History.Snapshot().Select(p => p.Request.Url));
+    }
+
+    [Fact]
+    public async Task A_script_that_ran_a_query_is_kept()
+    {
+        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/config.js", (ProfileContext profiles) =>
+        {
+            profiles.Current!.Begin(Guid.NewGuid(), "SELECT 1");
+            return Results.Text("window.config = {};", "text/javascript");
+        }));
+
+        await app.Client.GetAsync("/config.js", Ct);
+
+        Assert.Equal(1, Assert.Single(app.History.Snapshot()).Summary.QueryCount);
+    }
+
+    private static void MapFiles(WebApplication web)
+    {
+        web.MapGet("/site.css", () => Results.Text("body {}", "text/css"));
+        web.MapGet("/app.js", () => Results.Text("export {};", "text/javascript; charset=utf-8"));
+        web.MapGet("/logo.png", () => Results.Bytes([137, 80, 78, 71], "image/png"));
+        web.MapGet("/font.woff2", () => Results.Bytes([119, 79, 70, 50], "font/woff2"));
+        web.MapGet("/unchanged", () => Results.StatusCode(StatusCodes.Status304NotModified));
+        web.MapGet("/data", () => Results.Json(new { ok = true }));
+    }
+
     [Fact]
     public async Task A_page_and_an_api_call_are_told_apart_and_the_query_string_is_not_kept()
     {

@@ -9,12 +9,12 @@ builder.Services.AddSampleDatabase(builder.Configuration.GetConnectionString("Ap
     ?? throw new InvalidOperationException("ConnectionStrings:App is not set; see the README."));
 
 var app = builder.Build();
-await app.Services.MigrateSampleDatabaseAsync();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseQueryProfiler();
 }
+await app.Services.MigrateSampleDatabaseAsync();
 
 app.MapControllers();
 app.MapHealthChecks("/health");

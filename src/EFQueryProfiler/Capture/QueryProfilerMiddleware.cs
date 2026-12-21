@@ -91,10 +91,26 @@ internal sealed class QueryProfilerMiddleware(
         {
             profiles.Current = previous;
             var profile = recorder.Complete(context, outcome);
-            profile = profile with { Warnings = ProfileAnalyzer.Analyze(profile, _options) };
-            history.Add(profile);
-            terminal.Write(profile);
+            if (!IsAsset(profile, context.Response))
+            {
+                profile = profile with { Warnings = ProfileAnalyzer.Analyze(profile, _options) };
+                history.Add(profile);
+                terminal.Write(profile);
+            }
         }
+    }
+
+    // A page's stylesheets, scripts and images, or the browser revalidating them, would push the
+    // requests worth reading out of the history. Told by the response, however the app serves them.
+    private static bool IsAsset(Profile profile, HttpResponse response)
+    {
+        if (profile.Summary is not { QueryCount: 0, UnrecordedQueries: null })
+            return false;
+        if (response.StatusCode == StatusCodes.Status304NotModified)
+            return true;
+        var media = response.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+        return media is "text/css" or "text/javascript" or "application/javascript" or "application/wasm"
+            || media?.Split('/')[0] is "image" or "font" or "audio" or "video";
     }
 
     private static bool IsToken(string value) => value.Length == 6 && value.All(char.IsAsciiHexDigitLower);

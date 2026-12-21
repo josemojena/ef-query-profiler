@@ -21,7 +21,8 @@ public static class QueryProfilerApplicationBuilderExtensions
         /// <summary>
         /// Records what EF Core does for each request, and serves the panel at <c>/_profiler</c>.
         /// Does nothing outside Development or with <c>EF_QUERY_PROFILER_DISABLED=1</c>. Call it
-        /// before UseCors() and before the middleware whose queries it should see.
+        /// right after Build(), before code that queries at startup, such as migrations, and
+        /// before UseCors() and the middleware whose queries it should see.
         /// </summary>
         public IApplicationBuilder UseQueryProfiler()
         {

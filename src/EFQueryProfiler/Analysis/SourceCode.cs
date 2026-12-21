@@ -18,18 +18,44 @@ internal static class SourceCode
             return null;
         try
         {
-            var statement = new StringBuilder();
-            foreach (var line in File.ReadLines(Path.Combine(root, frame.File)).Skip(frame.Line - 1).Take(StatementLines))
-            {
-                statement.AppendLine(line);
-                if (line.Contains(';', StringComparison.Ordinal))
-                    break;
-            }
-            return statement.Length == 0 ? null : statement.ToString().Contains(".Select(", StringComparison.Ordinal);
+            var lines = File.ReadLines(Path.Combine(root, frame.File)).Skip(frame.Line - 1).Take(StatementLines).ToList();
+            if (lines.Count == 0)
+                return null;
+            if (frame.Column is > 0 and var column && column <= lines[0].Length)
+                lines[0] = lines[0][(column - 1)..];
+            return Expression(lines).Contains(".Select(", StringComparison.Ordinal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    // From the call's column, the expression ends with its statement or at the bracket that closes
+    // what holds it: the header of `foreach (var u in await db.Users.ToListAsync())`, whose body
+    // has no semicolon on that line and would be read too. A tag's origin has no column.
+    private static string Expression(IEnumerable<string> lines)
+    {
+        var text = new StringBuilder();
+        var depth = 0;
+        foreach (var line in lines)
+        {
+            foreach (var c in line)
+            {
+                if (depth == 0 && c is ';' or '{')
+                    return text.ToString();
+                depth += c switch
+                {
+                    '(' or '[' or '{' => 1,
+                    ')' or ']' or '}' => -1,
+                    _ => 0,
+                };
+                if (depth < 0)
+                    return text.ToString();
+                text.Append(c);
+            }
+            text.AppendLine();
+        }
+        return text.ToString();
     }
 }
