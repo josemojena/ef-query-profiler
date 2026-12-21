@@ -127,6 +127,15 @@ public sealed partial class HintRulesTests
         Assert.DoesNotContain(findings, f => f.Rule is "leading-wildcard" or "not-in-subquery");
     }
 
+    [Fact]
+    public void A_provider_the_profiler_does_not_know_still_gets_the_rules_for_every_engine()
+    {
+        var findings = Findings($"""{Items} WHERE i."Name" LIKE @text_contains ORDER BY random() LIMIT @p""", provider: "Some.Unknown.Provider");
+
+        Single("random-order", findings);
+        Assert.DoesNotContain(findings, f => f.Rule == "leading-wildcard");
+    }
+
     [Theory]
     [InlineData("'abc%'")]
     [InlineData("'%abc%'")]

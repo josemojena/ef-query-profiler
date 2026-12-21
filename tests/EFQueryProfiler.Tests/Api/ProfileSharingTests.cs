@@ -85,12 +85,14 @@ public sealed class ProfileSharingTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void The_session_analysis_leaves_out_what_another_process_ran()
+    public void The_session_analysis_leaves_out_what_no_database_here_can_answer()
     {
         var profile = Sent(queries: 1);
+        var asked = profile with { Queries = [profile.Queries[0] with { Database = new DatabaseReference("AppDbContext", "postgres", Measurable: true) }] };
 
-        Assert.Single(SessionAnalyzer.Shapes([profile]));
-        Assert.Empty(SessionAnalyzer.Shapes([profile with { Received = true }]));
+        Assert.Single(SessionAnalyzer.Shapes([asked]));
+        // As a received profile's, once the panel took away its database.
+        Assert.Empty(SessionAnalyzer.Shapes([profile]));
     }
 
     [Fact]

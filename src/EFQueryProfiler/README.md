@@ -202,8 +202,9 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
 ## Requirements
 
 - .NET 10 and EF Core 10 with a relational provider.
-- Tested with PostgreSQL through Npgsql. The profiler reads EF Core's diagnostic events and does
-  not depend on Npgsql, but no other provider has been tested yet.
+- Built for PostgreSQL through Npgsql, and tested with SQLite too. The profiler reads EF Core's
+  diagnostic events and does not depend on any provider, so the table below says what you get
+  with each.
 - Finding your line of code needs your app's symbols (the `.pdb` files a Debug build writes). If
   a query has no line, tag it with `TagWithCallSite()`.
 
@@ -218,6 +219,20 @@ What the test suite has run against:
 
 Plans for queries whose values are hidden need PostgreSQL 16 or newer, which added
 `EXPLAIN (GENERIC_PLAN)`.
+
+What works with each provider:
+
+| Feature                                          | PostgreSQL | SQLite | Other relational providers |
+| ------------------------------------------------ | ---------- | ------ | -------------------------- |
+| Queries, timings, your line of code, writes      | Yes        | Yes    | Expected, not tested       |
+| N+1 and duplicate warnings, with the LINQ fix    | Yes        | Yes    | Expected, not tested       |
+| Rows a query read                                | Yes        | No     | No                         |
+| SQL hints that apply to any engine               | Yes        | Yes    | Expected, not tested       |
+| PostgreSQL's own hints (`ILIKE`, `NOT IN`, …)    | Yes        | No     | No                         |
+| Plans, index advice, trials and session analysis | Yes        | No     | No                         |
+
+Rows need the reader to say whether your code read to the end, and only Npgsql's does: without it,
+`FirstOrDefault()` reading one row of a thousand would look like a query that returned one.
 
 ## Limitations
 
