@@ -25,9 +25,9 @@ public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
 
         var token = Assert.Single(response.Headers.GetValues(QueryProfilerMiddleware.TokenHeader));
         var profile = Assert.Single(_app.Services.GetRequiredService<ProfileHistory>().Snapshot(), p => p.Token == token);
-        Assert.Equal("/users/{id:int}", profile.Route);
-        Assert.Equal(ExpectedHandler, profile.Handler);
-        Assert.Equal(200, profile.Status);
+        Assert.Equal("/users/{id:int}", profile.Request.Route);
+        Assert.Equal(ExpectedHandler, profile.Request.Handler);
+        Assert.Equal(200, profile.Response?.Status);
     }
 
     [Fact]

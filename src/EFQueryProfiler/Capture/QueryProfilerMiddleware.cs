@@ -8,22 +8,47 @@ internal sealed class QueryProfilerMiddleware(
     RequestDelegate next,
     ProfileContext profiles,
     ProfileHistory history,
+    ProfileLimits limits,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
 {
     public const string TokenHeader = "X-Debug-Token";
 
     private readonly PathString _basePath = options.Value.BasePath;
+    private int _active;
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments(_basePath))
+        if (context.Request.Path.StartsWithSegments(_basePath) || !TryStartProfile())
         {
             await next(context);
             return;
         }
 
-        var recorder = new ProfileRecorder(context.Request.Method, time);
+        try
+        {
+            await ProfileAsync(context);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _active);
+        }
+    }
+
+    private bool TryStartProfile()
+    {
+        if (Interlocked.Increment(ref _active) <= limits.ActiveProfiles)
+            return true;
+        Interlocked.Decrement(ref _active);
+        return false;
+    }
+
+    private async Task ProfileAsync(HttpContext context)
+    {
+        var request = context.Request;
+        var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
+        // The query string is left out: it often carries tokens and other values.
+        var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time);
         context.Response.OnStarting(() =>
         {
             context.Response.Headers[TokenHeader] = recorder.Token;

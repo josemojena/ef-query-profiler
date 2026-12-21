@@ -37,7 +37,7 @@ public sealed class ProfiledApp : IAsyncDisposable
         return new ProfiledApp(app);
     }
 
-    internal async Task<RequestProfile> WaitForProfileAsync(string token)
+    internal async Task<Profile> WaitForProfileAsync(string token)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (true)

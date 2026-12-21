@@ -1,20 +1,33 @@
 namespace EFQueryProfiler.Storage;
 
-// Unbounded for now; stage 06 caps it by count and by bytes.
-internal sealed class ProfileHistory
+internal sealed class ProfileHistory(ProfileLimits limits)
 {
     private readonly Lock _lock = new();
-    private readonly List<RequestProfile> _profiles = [];
+    private readonly List<(Profile Profile, long Bytes)> _newestFirst = [];
+    private long _bytes;
 
-    public void Add(RequestProfile profile)
+    public void Add(Profile profile)
     {
+        var bytes = EstimateBytes(profile);
         lock (_lock)
-            _profiles.Add(profile);
+        {
+            _newestFirst.Insert(0, (profile, bytes));
+            _bytes += bytes;
+            while (_newestFirst.Count > 1 && (_newestFirst.Count > limits.Profiles || _bytes > limits.Bytes))
+            {
+                _bytes -= _newestFirst[^1].Bytes;
+                _newestFirst.RemoveAt(_newestFirst.Count - 1);
+            }
+        }
     }
 
-    public IReadOnlyList<RequestProfile> Snapshot()
+    public IReadOnlyList<Profile> Snapshot()
     {
         lock (_lock)
-            return [.. _profiles];
+            return [.. _newestFirst.Select(entry => entry.Profile)];
     }
+
+    // Only has to bound memory, not measure it: UTF-16 text plus a flat allowance per object.
+    private static long EstimateBytes(Profile profile) =>
+        1_024 + profile.Queries.Sum(query => 256 + 2L * query.Sql.Length);
 }

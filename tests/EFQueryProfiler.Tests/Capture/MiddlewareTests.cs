@@ -37,11 +37,56 @@ public sealed class MiddlewareTests
         Assert.Equal(tokens.Order(), profiles.Select(p => p.Token).Order());
         Assert.All(profiles, p =>
         {
-            Assert.Equal("GET", p.Method);
-            Assert.Equal("/items/{id:int}", p.Route);
-            Assert.Equal(200, p.Status);
+            Assert.Equal("GET", p.Request.Method);
+            Assert.Equal("/items/{id:int}", p.Request.Route);
+            Assert.Equal(200, p.Response?.Status);
             Assert.Equal(ProfileOutcome.Completed, p.Outcome);
         });
+    }
+
+    [Fact]
+    public async Task A_page_and_an_api_call_are_told_apart_and_the_query_string_is_not_kept()
+    {
+        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/search", () => "ok"));
+        using var page = new HttpRequestMessage(HttpMethod.Get, "/search?token=s3cret") { Headers = { { "Accept", "text/html" } } };
+
+        var pageResponse = await app.Client.SendAsync(page, Ct);
+        var apiResponse = await app.Client.GetAsync("/search?token=s3cret", Ct);
+
+        var pageProfile = await app.WaitForProfileAsync(Assert.Single(pageResponse.Headers.GetValues(TokenHeader)));
+        var apiProfile = await app.WaitForProfileAsync(Assert.Single(apiResponse.Headers.GetValues(TokenHeader)));
+        Assert.Equal(ProfileKind.Document, pageProfile.Kind);
+        Assert.Equal(ProfileKind.Api, apiProfile.Kind);
+        Assert.All([pageProfile, apiProfile], p => Assert.Equal("/search", p.Request.Url));
+    }
+
+    [Fact]
+    public async Task Requests_past_the_active_limit_run_unprofiled()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await ProfiledApp.StartAsync(
+            web =>
+            {
+                web.MapGet("/wait", async () =>
+                {
+                    entered.TrySetResult();
+                    await release.Task;
+                });
+                web.MapGet("/ok", () => "ok");
+            },
+            services: services => services.AddSingleton(new ProfileLimits { ActiveProfiles = 1 }));
+
+        var waiting = app.Client.GetAsync("/wait", Ct);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        var during = await app.Client.GetAsync("/ok", Ct);
+        release.SetResult();
+        await waiting;
+        var after = await app.Client.GetAsync("/ok", Ct);
+
+        Assert.Equal("ok", await during.Content.ReadAsStringAsync(Ct));
+        Assert.False(during.Headers.Contains(TokenHeader));
+        Assert.True(after.Headers.Contains(TokenHeader));
     }
 
     [Fact]
@@ -66,7 +111,7 @@ public sealed class MiddlewareTests
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         var profile = Assert.Single(app.History.Snapshot());
         Assert.Equal(ProfileOutcome.Failed, profile.Outcome);
-        Assert.Null(profile.Status);
+        Assert.Null(profile.Response);
     }
 
     [Fact]

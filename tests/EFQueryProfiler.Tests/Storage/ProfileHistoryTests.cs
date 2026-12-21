@@ -1,0 +1,44 @@
+using EFQueryProfiler.Storage;
+using EFQueryProfiler.Tests.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace EFQueryProfiler.Tests.Storage;
+
+public sealed class ProfileHistoryTests
+{
+    [Fact]
+    public void The_profile_past_the_limit_pushes_out_the_oldest()
+    {
+        var history = new ProfileHistory(new ProfileLimits());
+        var profiles = Enumerable.Range(0, 101).Select(_ => ProfileWith(queries: 0)).ToList();
+
+        profiles.ForEach(history.Add);
+
+        var kept = history.Snapshot();
+        Assert.Equal(100, kept.Count);
+        Assert.Equal(profiles[100].Token, kept[0].Token);
+        Assert.DoesNotContain(kept, p => p.Token == profiles[0].Token);
+    }
+
+    [Fact]
+    public void The_byte_budget_pushes_out_old_profiles_but_always_keeps_the_newest()
+    {
+        var history = new ProfileHistory(new ProfileLimits { Bytes = 10_000 });
+        var small = ProfileWith(queries: 1);
+        var big = ProfileWith(queries: 100);
+
+        history.Add(small);
+        history.Add(big);
+
+        Assert.Equal(big.Token, Assert.Single(history.Snapshot()).Token);
+    }
+
+    private static Profile ProfileWith(int queries)
+    {
+        var recorder = Recorders.Create();
+        for (var i = 0; i < queries; i++)
+            recorder.BeginCommand(Guid.NewGuid(), "SELECT 1", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+        return recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
+    }
+}

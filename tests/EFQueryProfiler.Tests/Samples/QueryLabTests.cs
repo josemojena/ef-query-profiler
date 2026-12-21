@@ -28,8 +28,8 @@ public abstract class QueryLabTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
         _commands.Reset();
         var json = await client.GetStringAsync(route, Ct);
 
-        var profile = Assert.Single(app.Services.GetRequiredService<ProfileHistory>().Snapshot(), p => p.Route == route);
-        Assert.Equal(_commands.Count, profile.Commands.Count);
+        var profile = Assert.Single(app.Services.GetRequiredService<ProfileHistory>().Snapshot(), p => p.Request.Route == route);
+        Assert.Equal(_commands.Count, profile.Queries.Length);
         return (json, _commands.Count);
     }
 

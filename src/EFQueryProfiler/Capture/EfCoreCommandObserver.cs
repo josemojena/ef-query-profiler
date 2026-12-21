@@ -61,13 +61,13 @@ internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfC
         switch (payload)
         {
             case CommandExecutedEventData e:
-                End(e, CommandOutcome.Completed);
+                End(e, QueryOutcome.Completed);
                 break;
             case CommandErrorEventData e:
-                End(e, CommandOutcome.Failed, new CommandError(e.Exception.GetType().Name, (e.Exception as DbException)?.SqlState));
+                End(e, QueryOutcome.Failed, new RecordError(e.Exception.GetType().Name, (e.Exception as DbException)?.SqlState));
                 break;
             case CommandEndEventData e when eventName == RelationalEventId.CommandCanceled.Name:
-                End(e, CommandOutcome.Cancelled);
+                End(e, QueryOutcome.Cancelled);
                 break;
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
                 recorder.BeginCommand(e.CommandId, e.LogCommandText, e.ExecuteMethod, e.CommandSource);
@@ -77,7 +77,7 @@ internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfC
                 break;
         }
 
-        void End(CommandEndEventData e, CommandOutcome outcome, CommandError? error = null) =>
+        void End(CommandEndEventData e, QueryOutcome outcome, RecordError? error = null) =>
             recorder.UpdateCommand(e.CommandId, command => command with
             {
                 Outcome = outcome,

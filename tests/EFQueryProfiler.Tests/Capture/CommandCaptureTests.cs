@@ -40,8 +40,8 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
             web.MapGet("/fixed", (AppDbContext db, CancellationToken ct) => UserPostsQueries.ProjectionAsync(db, ct));
         });
 
-        Assert.Equal(7, (await GetProfileAsync(app, "/nplus1")).Commands.Count);
-        Assert.Single((await GetProfileAsync(app, "/fixed")).Commands);
+        Assert.Equal(7, (await GetProfileAsync(app, "/nplus1")).Queries.Length);
+        Assert.Single((await GetProfileAsync(app, "/fixed")).Queries);
     }
 
     [Theory]
@@ -64,8 +64,8 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
         await Task.WhenAll(Enumerable.Range(1, 20).Select(async id =>
         {
             var profile = await GetProfileAsync(app, $"/tagged/{id}");
-            Assert.Equal(3, profile.Commands.Count);
-            Assert.All(profile.Commands, c => Assert.Contains($"request {id};", c.Sql));
+            Assert.Equal(3, profile.Queries.Length);
+            Assert.All(profile.Queries, c => Assert.Contains($"request {id};", c.Sql));
         }));
     }
 
@@ -90,15 +90,15 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
                 (DbCommandMethod.ExecuteNonQuery, CommandSource.ExecuteDelete),
                 (DbCommandMethod.ExecuteReader, CommandSource.LinqQuery),
             ],
-            profile.Commands.Select(c => (c.Method, c.Source)));
-        Assert.All(profile.Commands, c =>
+            profile.Queries.Select(c => (c.Method, c.Source)));
+        Assert.All(profile.Queries, c =>
         {
-            Assert.Equal(CommandOutcome.Completed, c.Outcome);
+            Assert.Equal(QueryOutcome.Completed, c.Outcome);
             Assert.True(c.DurationMs > 0);
             Assert.True(c.StartMs + c.DurationMs <= profile.DurationMs);
         });
-        Assert.Equal(profile.Commands.OrderBy(c => c.StartMs), profile.Commands);
-        Assert.Equal(profile.SummedCommandMs, profile.DatabaseMs, precision: 6);
+        Assert.Equal(profile.Queries.OrderBy(c => c.StartMs), profile.Queries);
+        Assert.Equal(profile.Queries.Sum(q => q.DurationMs!.Value), profile.Summary.DbTimeMs, tolerance: 0.02);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
                     await Task.Delay(50, ct);
             }));
 
-        var command = Assert.Single((await GetProfileAsync(app, "/stream")).Commands);
+        var command = Assert.Single((await GetProfileAsync(app, "/stream")).Queries);
 
         Assert.True(command.ReadMs >= 250, $"Read for {command.ReadMs} ms.");
         Assert.True(command.DurationMs < command.ReadMs);
@@ -143,9 +143,9 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
 
         Assert.Equal(PostgresErrorCodes.UndefinedTable, Assert.IsType<PostgresException>(seen).SqlState);
         Assert.Equal(ProfileOutcome.Failed, profile.Outcome);
-        var command = Assert.Single(profile.Commands);
-        Assert.Equal(CommandOutcome.Failed, command.Outcome);
-        Assert.Equal(new CommandError(nameof(PostgresException), PostgresErrorCodes.UndefinedTable), command.Error);
+        var command = Assert.Single(profile.Queries);
+        Assert.Equal(QueryOutcome.Failed, command.Outcome);
+        Assert.Equal(new RecordError(nameof(PostgresException), PostgresErrorCodes.UndefinedTable), command.Error);
     }
 
     [Fact]
@@ -164,8 +164,8 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
         var profile = await GetProfileAsync(app, "/cancelled");
 
         Assert.Equal(ProfileOutcome.Completed, profile.Outcome);
-        var command = Assert.Single(profile.Commands);
-        Assert.Equal(CommandOutcome.Cancelled, command.Outcome);
+        var command = Assert.Single(profile.Queries);
+        Assert.Equal(QueryOutcome.Cancelled, command.Outcome);
         Assert.Null(command.Error);
     }
 
@@ -178,7 +178,7 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
 
         var profile = await GetProfileAsync(app, "/count");
 
-        Assert.Equal(CommandOutcome.Completed, Assert.Single(profile.Commands).Outcome);
+        Assert.Equal(QueryOutcome.Completed, Assert.Single(profile.Queries).Outcome);
         Assert.Empty(other.History.Snapshot());
     }
 
@@ -200,7 +200,7 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
         await using (var scope = app.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.CountAsync(Ct);
 
-        Assert.Single((await GetProfileAsync(app, "/count")).Commands);
+        Assert.Single((await GetProfileAsync(app, "/count")).Queries);
     }
 
     [Fact]
@@ -218,13 +218,13 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
             services => services.AddSingleton<TimeProvider>(clock));
 
         Assert.Equal("6", await app.Client.GetStringAsync("/count", Ct));
-        Assert.Empty(Assert.Single(app.History.Snapshot()).Commands);
+        Assert.Empty(Assert.Single(app.History.Snapshot()).Queries);
     }
 
     [Fact]
     public async Task Capture_stops_when_the_observer_is_disposed()
     {
-        var recorder = new ProfileRecorder("GET", TimeProvider.System);
+        var recorder = Recorders.Create();
         var profiles = new ProfileContext { Current = recorder };
         var observer = new EfCoreCommandObserver(profiles, NullLogger<EfCoreCommandObserver>.Instance);
         await using var db = new AppDbContext(
@@ -236,13 +236,13 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
         await db.Users.TagWith("after").CountAsync(Ct);
 
         var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
-        Assert.Contains("before", Assert.Single(profile.Commands).Sql);
+        Assert.Contains("before", Assert.Single(profile.Queries).Sql);
     }
 
     private static void MapCount(WebApplication web) =>
         web.MapGet("/count", (AppDbContext db, CancellationToken ct) => db.Users.CountAsync(ct));
 
-    private static async Task<RequestProfile> GetProfileAsync(ProfiledApp app, string url)
+    private static async Task<Profile> GetProfileAsync(ProfiledApp app, string url)
     {
         var response = await app.Client.GetAsync(url, Ct);
         var token = Assert.Single(response.Headers.GetValues(QueryProfilerMiddleware.TokenHeader));

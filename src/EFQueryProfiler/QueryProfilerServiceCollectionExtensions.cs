@@ -13,6 +13,7 @@ public static class QueryProfilerServiceCollectionExtensions
         {
             services.AddOptions<QueryProfilerOptions>().Configure(configure ?? (_ => { }));
             services.TryAddSingleton(TimeProvider.System);
+            services.TryAddSingleton(new ProfileLimits());
             services.TryAddSingleton<ProfileHistory>();
             services.TryAddSingleton<ProfileContext>();
             services.TryAddSingleton<EfCoreCommandObserver>();

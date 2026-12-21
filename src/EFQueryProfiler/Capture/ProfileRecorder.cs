@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
@@ -7,16 +8,19 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace EFQueryProfiler.Capture;
 
-internal sealed class ProfileRecorder(string method, TimeProvider time)
+internal sealed class ProfileRecorder(ProfileKind kind, string method, string url, ProfileLimits limits, TimeProvider time)
 {
+    private static readonly FrameworkInfo Framework = new("aspnetcore", Environment.Version.ToString());
+
     private readonly long _startTimestamp = time.GetTimestamp();
     private readonly Lock _lock = new();
     private readonly List<RecordedCommand> _commands = [];
     private readonly Dictionary<Guid, int> _indexById = [];
+    private int _unrecorded;
     private bool _completed;
 
     public string Token { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
-    public DateTimeOffset StartedAt { get; } = time.GetUtcNow();
+    public long StartedAt { get; } = time.GetUtcNow().ToUnixTimeMilliseconds();
 
     private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
@@ -27,6 +31,11 @@ internal sealed class ProfileRecorder(string method, TimeProvider time)
         {
             if (_completed)
                 return;
+            if (_commands.Count >= limits.QueriesPerProfile)
+            {
+                _unrecorded++;
+                return;
+            }
             _indexById[id] = _commands.Count;
             _commands.Add(command);
         }
@@ -41,30 +50,47 @@ internal sealed class ProfileRecorder(string method, TimeProvider time)
         }
     }
 
-    public RequestProfile Complete(HttpContext context, ProfileOutcome outcome)
+    public Profile Complete(HttpContext context, ProfileOutcome outcome)
     {
+        var durationMs = ElapsedMs;
+        var (commands, unrecorded) = Close();
+        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", limits.SqlLength)).ToImmutableArray();
+
         var endpoint = context.GetEndpoint();
         var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText;
         var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
 
-        return new RequestProfile(
-            Token,
-            method,
-            route is null ? null : "/" + route.TrimStart('/'),
-            action is null ? null : $"{action.ControllerTypeInfo.Name}.{action.ActionName}",
-            outcome == ProfileOutcome.Completed ? context.Response.StatusCode : null,
-            outcome,
-            StartedAt,
-            ElapsedMs,
-            CloseCommands());
+        return new Profile
+        {
+            Token = Token,
+            Kind = kind,
+            Request = new RequestInfo(
+                method,
+                url,
+                route is null ? null : "/" + route.TrimStart('/'),
+                action is null ? null : $"{action.ControllerTypeInfo.Name}.{action.ActionName}"),
+            Response = outcome == ProfileOutcome.Completed ? new ResponseInfo(context.Response.StatusCode) : null,
+            Outcome = outcome,
+            StartedAt = StartedAt,
+            DurationMs = Math.Round(durationMs, 2),
+            Framework = Framework,
+            Queries = queries,
+            Warnings = unrecorded > 0 ? [new Warning(WarningKind.Truncated, [])] : [],
+            Summary = new ProfileSummary(
+                queries.Length,
+                Math.Round(QueryTime.Busy(queries), 2),
+                OperationCount: 0,
+                queries.Count(query => query.Error is not null),
+                unrecorded > 0 ? unrecorded : null),
+        };
     }
 
-    private RecordedCommand[] CloseCommands()
+    private (RecordedCommand[] Commands, int Unrecorded) Close()
     {
         lock (_lock)
         {
             _completed = true;
-            return [.. _commands];
+            return ([.. _commands], _unrecorded);
         }
     }
 }
