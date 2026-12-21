@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -16,7 +17,10 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private readonly Lock _lock = new();
     private readonly List<RecordedCommand> _commands = [];
     private readonly Dictionary<Guid, int> _indexById = [];
-    private readonly Dictionary<Guid, OriginFrame> _openedFrom = [];
+    private readonly Dictionary<Guid, CallSite> _openedFrom = [];
+    private readonly List<RecordedOperation> _operations = [];
+    private readonly Dictionary<QueryProfiler.OperationScope, int> _scopes = [];
+    private readonly Dictionary<Guid, int> _lastOperation = [];
     private int _unrecorded;
     private bool _completed;
 
@@ -32,19 +36,35 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     /// Where the app's code was when EF Core opened a connection. Opening a physical connection
     /// awaits the network, so the command that follows may no longer have the app's code on its stack.
     /// </summary>
-    public void ConnectionOpening(Guid connectionId, OriginFrame? origin)
+    public void ConnectionOpening(Guid connectionId, CallSite? site)
     {
         lock (_lock)
         {
-            if (origin is null)
+            if (site is null)
                 _openedFrom.Remove(connectionId);
             else
-                _openedFrom[connectionId] = origin;
+                _openedFrom[connectionId] = site;
+        }
+    }
+
+    /// <summary>EF Core closes the connection it opened once a query or SaveChanges is done with it.</summary>
+    public void ConnectionClosed(Guid connectionId)
+    {
+        lock (_lock)
+        {
+            _openedFrom.Remove(connectionId);
+            _lastOperation.Remove(connectionId);
         }
     }
 
     public void BeginCommand(
-        Guid id, CommandText text, DbCommandMethod commandMethod, CommandSource source, Guid connectionId = default, OriginFrame? origin = null)
+        Guid id,
+        CommandText text,
+        DbCommandMethod commandMethod,
+        CommandSource source,
+        Guid connectionId = default,
+        CallSite? site = null,
+        QueryProfiler.OperationScope? scope = null)
     {
         var startMs = ElapsedMs;
         lock (_lock)
@@ -52,14 +72,46 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
             if (_completed)
                 return;
             _openedFrom.Remove(connectionId, out var openedFrom);
-            var command = new RecordedCommand(text, commandMethod, source, startMs) { Origin = origin ?? openedFrom };
+            site ??= openedFrom;
             if (_commands.Count >= limits.QueriesPerProfile)
             {
                 _unrecorded++;
                 return;
             }
             _indexById[id] = _commands.Count;
-            _commands.Add(command);
+            _commands.Add(new RecordedCommand(text, commandMethod, source, startMs)
+            {
+                Origin = site?.Origin,
+                Operation = OperationOf(text, source, connectionId, site, scope),
+            });
+        }
+    }
+
+    private int? OperationOf(CommandText text, CommandSource source, Guid connectionId, CallSite? site, QueryProfiler.OperationScope? scope)
+    {
+        int index;
+        if (scope is not null)
+        {
+            if (!_scopes.TryGetValue(scope, out index))
+                _scopes[scope] = index = Add(new RecordedOperation(null, scope.Name, site?.Origin));
+        }
+        else if (site?.Action is { } action)
+        {
+            index = Add(new RecordedOperation(source == CommandSource.SaveChanges ? null : SqlShape.MainTable(text.Sql), action, site.Origin));
+        }
+        // No stack: EF Core went on with the call it was making on this connection, as with the
+        // second command of a split query or another batch of SaveChanges.
+        else if (!_lastOperation.TryGetValue(connectionId, out index))
+        {
+            return null;
+        }
+        _lastOperation[connectionId] = index;
+        return index;
+
+        int Add(RecordedOperation operation)
+        {
+            _operations.Add(operation);
+            return _operations.Count - 1;
         }
     }
 
@@ -75,8 +127,11 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     public Profile Complete(HttpContext context, ProfileOutcome outcome)
     {
         var durationMs = ElapsedMs;
-        var (commands, unrecorded) = Close();
-        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}")).ToImmutableArray();
+        var (commands, operations, unrecorded) = Close();
+        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", OperationId(command.Operation))).ToImmutableArray();
+        var operationRecords = operations
+            .Select((operation, index) => operation.ToRecord(OperationId(index)!, [.. queries.Where(q => q.OpId == OperationId(index))]))
+            .ToImmutableArray();
 
         var endpoint = context.GetEndpoint();
         var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText;
@@ -97,22 +152,25 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
             StartedAt = StartedAt,
             DurationMs = Math.Round(durationMs, 2),
             Framework = Framework,
+            Operations = operationRecords,
             Queries = queries,
             Summary = new ProfileSummary(
                 queries.Length,
                 Math.Round(QueryTime.Busy(queries), 2),
-                OperationCount: 0,
+                operationRecords.Length,
                 queries.Count(query => query.Error is not null),
                 unrecorded > 0 ? unrecorded : null),
         };
     }
 
-    private (RecordedCommand[] Commands, int Unrecorded) Close()
+    private static string? OperationId(int? index) => index is { } i ? $"op_{i + 1}" : null;
+
+    private (RecordedCommand[] Commands, RecordedOperation[] Operations, int Unrecorded) Close()
     {
         lock (_lock)
         {
             _completed = true;
-            return ([.. _commands], _unrecorded);
+            return ([.. _commands], [.. _operations], _unrecorded);
         }
     }
 }

@@ -11,11 +11,13 @@ internal static class Recorders
 
     extension(ProfileRecorder recorder)
     {
-        public void Begin(Guid id, string sql) =>
+        public void Begin(Guid id, string sql, Guid connection = default, CallSite? site = null) =>
             recorder.BeginCommand(
                 id,
                 CommandText.Capture(sql, sql, [], showValues: false, maxSqlLength: 10_000),
                 DbCommandMethod.ExecuteReader,
-                CommandSource.LinqQuery);
+                CommandSource.LinqQuery,
+                connection,
+                site);
     }
 }

@@ -36,13 +36,19 @@ internal static class ProfilerStatsBuilder
                 group.Sum(p => p.Warnings.Length)))
             .OrderByDescending(route => route.DbTimeMs);
 
+        var models = profiles
+            .SelectMany(profile => profile.Operations)
+            .GroupBy(operation => operation.Model ?? operation.Action)
+            .Select(group => new ModelStat(group.Key, group.Count(), Round(group.Sum(op => op.DurationMs ?? 0))))
+            .OrderByDescending(model => model.TotalMs);
+
         return new ProfilerStats(
             profiles.Count,
             profiles.GroupBy(p => JsonNamingPolicy.CamelCase.ConvertName(p.Kind.ToString()))
                 .ToImmutableDictionary(group => group.Key, group => group.Count()),
             [.. statements.OrderByDescending(s => s.MaxMs).Take(Top)],
             [.. statements.OrderByDescending(s => s.Count).Take(Top)],
-            [],
+            [.. models],
             [.. routes]);
     }
 

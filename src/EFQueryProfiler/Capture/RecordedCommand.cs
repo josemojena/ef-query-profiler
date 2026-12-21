@@ -10,10 +10,12 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public double? ReadMs { get; init; }
     public RecordError? Error { get; init; }
     public OriginFrame? Origin { get; init; }
+    public int? Operation { get; init; }
 
-    public QueryRecord ToQueryRecord(string id) => new()
+    public QueryRecord ToQueryRecord(string id, string? operationId = null) => new()
     {
         Id = id,
+        OpId = operationId,
         Sql = Text.Sql,
         Params = Text.Params,
         Fingerprint = Text.Fingerprint,

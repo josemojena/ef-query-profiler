@@ -336,7 +336,7 @@ h2 { font-size: 14px; margin: 28px 0 6px; }
       </tr>${l?ze(t.analysis,o,s.queries.length,t.root):""}${b}`}).join("")}</tbody></table>`}var Y=t=>t.rows!==void 0?`${t.rows.toLocaleString("en-US")}${Ye(t.rows)}`:t.changedRows!==void 0?`${t.changedRows.toLocaleString("en-US")} changed`:"\u2013",Ye=t=>`<span class="unit"> ${t===1?"row":"rows"}</span>`;function Dt(t){if(t.length===1)return Y(t[0]);let e=new Set(t.map(Y));if(e.size===1)return`${t.length} \xD7 ${[...e][0]}`;let n=t.reduce((a,s)=>a+(s.rows??0),0);return`${n.toLocaleString("en-US")}${Ye(n)} in all`}function Ht(t,e){if(!e.operations.length)return'<div class="empty">No EF Core operations in this request.</div>';let n=Math.max(...e.operations.map(s=>s.durationMs??0),1);return`<table><thead><tr><th>#</th><th>Operation \xB7 args</th><th>Duration</th><th>SQL</th><th>Rows</th><th>Origin</th></tr></thead><tbody>${e.operations.map((s,i)=>`<tr>
         <td class="num">${i+1}</td>
         <td><b>${r(X(s))}</b>${s.error?'<span class="badge error">error</span>':""}
-          <div class="sub mono">${r(pe(s.args??{},200))}</div>
+          ${s.args===void 0?"":`<div class="sub mono">${r(pe(s.args,200))}</div>`}
           ${s.error?`<div class="sub">${r(s.error.message)}</div>`:""}</td>
         <td class="dur"><b>${$(s.durationMs)}</b><div class="meter" style="width:${Math.max(4,(s.durationMs??0)/n*100)}%"></div></td>
         <td>${w(s.queryIds.length,"query","queries")}</td>

@@ -45,6 +45,14 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(text(page({ profile: nplus1 as Profile, tab: "warnings" })), /ran 6 times/);
   });
 
+  it("names each query after the EF Core call that ran it", () => {
+    assert.match(text(page({ profile: nplus1 as Profile })), /Posts\.ToListAsync · 6 times from the same place/);
+    const operations = text(page({ profile: nplus1 as Profile, tab: "operations" }));
+    assert.match(operations, /Users\.ToListAsync .* 1 query/);
+    assert.doesNotMatch(operations, /\{\}/);
+    assert.match(text(page({ view: "stats", stats: stats as Stats })), /By model Model Operations Time Users 2 [\d.]+ ms Posts 6 [\d.]+ ms/);
+  });
+
   it("shows the line each query came from", () => {
     const html = text(page({ profile: nplus1 as Profile }));
     assert.match(html, /samples\/Shared\/Lab\/UserPostsQueries\.cs:10 open in editor/);
@@ -88,9 +96,8 @@ describe("the panel, fed by the .NET API", () => {
   it("offers no analysis the server does not have", () => {
     const html = page({ profile: nplus1 as Profile });
     assert.doesNotMatch(html, /Fix the N\+1|Explain ›/);
-    assert.match(text(html), /EF Core · 6 times from the same place/);
     const statsPage = text(page({ view: "stats", stats: stats as Stats }));
-    assert.doesNotMatch(statsPage, /Analysis of the session|By model/);
+    assert.doesNotMatch(statsPage, /Analysis of the session/);
     assert.match(text(page({ view: "stats", stats: stats as Stats, analyzes: true })), /Analysis of the session/);
   });
 

@@ -24,6 +24,7 @@ internal sealed class EfCoreCommandObserver(
         RelationalEventId.CommandCanceled,
         RelationalEventId.DataReaderDisposing,
         RelationalEventId.ConnectionOpening,
+        RelationalEventId.ConnectionClosed,
     }.Select(id => id.Name!).ToFrozenSet();
 
     private readonly Lock _lock = new();
@@ -78,10 +79,13 @@ internal sealed class EfCoreCommandObserver(
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
                 recorder.BeginCommand(
                     e.CommandId, Capture(e), e.ExecuteMethod, e.CommandSource, e.ConnectionId,
-                    origins.Capture() ?? origins.FromTag(e.Command.CommandText));
+                    origins.Capture() ?? origins.FromTag(e.Command.CommandText), QueryProfiler.CurrentOperation);
                 break;
             case ConnectionEventData e when eventName == RelationalEventId.ConnectionOpening.Name:
                 recorder.ConnectionOpening(e.ConnectionId, origins.Capture());
+                break;
+            case ConnectionEndEventData e when eventName == RelationalEventId.ConnectionClosed.Name:
+                recorder.ConnectionClosed(e.ConnectionId);
                 break;
             case DataReaderDisposingEventData e:
                 recorder.UpdateCommand(e.CommandId, command => command with { ReadMs = e.Duration.TotalMilliseconds });

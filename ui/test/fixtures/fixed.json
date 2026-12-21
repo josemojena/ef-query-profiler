@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "1e27ae",
+    "token": "d1d5d5",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,22 +11,42 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797860228313,
-    "durationMs": 60.67,
+    "startedAt": 1797861229635,
+    "durationMs": 60.81,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
     },
-    "operations": [],
+    "operations": [
+        {
+            "id": "op_1",
+            "model": "Users",
+            "action": "ToListAsync",
+            "startMs": 52.73,
+            "durationMs": 9.42,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 29,
+                    "column": 9,
+                    "fn": "UserPostsQueries.ProjectionAsync"
+                }
+            ],
+            "queryIds": [
+                "q_1"
+            ]
+        }
+    ],
     "queries": [
         {
             "id": "q_1",
+            "opId": "op_1",
             "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
             "params": [],
             "fingerprint": "e82401a81fdc",
-            "startMs": 54.2,
-            "durationMs": 6.55,
-            "readMs": 1.58,
+            "startMs": 52.73,
+            "durationMs": 8.01,
+            "readMs": 1.41,
             "outcome": "completed",
             "origin": [
                 {
@@ -41,8 +61,8 @@
     "warnings": [],
     "summary": {
         "queryCount": 1,
-        "dbTimeMs": 6.55,
-        "operationCount": 0,
+        "dbTimeMs": 8.01,
+        "operationCount": 1,
         "errorCount": 0
     }
 }

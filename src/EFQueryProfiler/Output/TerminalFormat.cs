@@ -41,7 +41,10 @@ internal static class TerminalFormat
     private static (string Name, string What, string Where) Describe(Profile profile, Warning warning)
     {
         var query = profile.Queries.FirstOrDefault(q => q.Id == warning.QueryIds.FirstOrDefault());
-        var subject = (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
+        var operation = query?.OpId is { } opId ? profile.Operations.FirstOrDefault(op => op.Id == opId) : null;
+        var subject = operation is not null
+            ? (operation.Model is null ? operation.Action : $"{operation.Model}.{operation.Action}")
+            : (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
         var amount = warning.Kind == WarningKind.Slow
             ? $"{Math.Round(query?.DurationMs ?? 0).ToString(CultureInfo.InvariantCulture)} ms"
             : Count(warning.QueryIds.Length, "time");

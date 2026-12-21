@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "d789fa",
+    "token": "f3e1de",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,22 +11,150 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797860228623,
-    "durationMs": 39.04,
+    "startedAt": 1797861229945,
+    "durationMs": 40.49,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
     },
-    "operations": [],
+    "operations": [
+        {
+            "id": "op_1",
+            "model": "Users",
+            "action": "ToListAsync",
+            "startMs": 19.2,
+            "durationMs": 3.64,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 10,
+                    "column": 9,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_1"
+            ]
+        },
+        {
+            "id": "op_2",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 29.43,
+            "durationMs": 5.07,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_2"
+            ]
+        },
+        {
+            "id": "op_3",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 35.98,
+            "durationMs": 0.8,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_3"
+            ]
+        },
+        {
+            "id": "op_4",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 37.12,
+            "durationMs": 0.73,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_4"
+            ]
+        },
+        {
+            "id": "op_5",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 38.06,
+            "durationMs": 0.58,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_5"
+            ]
+        },
+        {
+            "id": "op_6",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 38.86,
+            "durationMs": 0.5,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_6"
+            ]
+        },
+        {
+            "id": "op_7",
+            "model": "Posts",
+            "action": "ToListAsync",
+            "startMs": 39.63,
+            "durationMs": 0.78,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserPostsQueries.cs",
+                    "line": 18,
+                    "column": 13,
+                    "fn": "UserPostsQueries.NPlusOneAsync"
+                }
+            ],
+            "queryIds": [
+                "q_7"
+            ]
+        }
+    ],
     "queries": [
         {
             "id": "q_1",
+            "opId": "op_1",
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "params": [],
             "fingerprint": "798c80f5ac8c",
-            "startMs": 21.08,
-            "durationMs": 1.08,
-            "readMs": 0.17,
+            "startMs": 19.2,
+            "durationMs": 3.51,
+            "readMs": 0.13,
             "outcome": "completed",
             "origin": [
                 {
@@ -39,12 +167,13 @@
         },
         {
             "id": "q_2",
+            "opId": "op_2",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 28.76,
-            "durationMs": 3.65,
-            "readMs": 0.07,
+            "startMs": 29.43,
+            "durationMs": 4.99,
+            "readMs": 0.08,
             "outcome": "completed",
             "origin": [
                 {
@@ -57,11 +186,12 @@
         },
         {
             "id": "q_3",
+            "opId": "op_3",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 33.99,
-            "durationMs": 0.67,
+            "startMs": 35.98,
+            "durationMs": 0.77,
             "readMs": 0.03,
             "outcome": "completed",
             "origin": [
@@ -75,11 +205,12 @@
         },
         {
             "id": "q_4",
+            "opId": "op_4",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 35,
-            "durationMs": 0.74,
+            "startMs": 37.12,
+            "durationMs": 0.7,
             "readMs": 0.03,
             "outcome": "completed",
             "origin": [
@@ -93,12 +224,13 @@
         },
         {
             "id": "q_5",
+            "opId": "op_5",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 35.99,
-            "durationMs": 0.79,
-            "readMs": 0.03,
+            "startMs": 38.06,
+            "durationMs": 0.56,
+            "readMs": 0.02,
             "outcome": "completed",
             "origin": [
                 {
@@ -111,12 +243,13 @@
         },
         {
             "id": "q_6",
+            "opId": "op_6",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 37.13,
-            "durationMs": 0.76,
-            "readMs": 0.03,
+            "startMs": 38.86,
+            "durationMs": 0.48,
+            "readMs": 0.02,
             "outcome": "completed",
             "origin": [
                 {
@@ -129,11 +262,12 @@
         },
         {
             "id": "q_7",
+            "opId": "op_7",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 38.21,
-            "durationMs": 0.74,
+            "startMs": 39.63,
+            "durationMs": 0.75,
             "readMs": 0.03,
             "outcome": "completed",
             "origin": [
@@ -162,8 +296,8 @@
     ],
     "summary": {
         "queryCount": 7,
-        "dbTimeMs": 8.43,
-        "operationCount": 0,
+        "dbTimeMs": 11.76,
+        "operationCount": 7,
         "errorCount": 0
     }
 }

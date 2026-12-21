@@ -28,11 +28,26 @@ internal sealed record ResponseInfo(int Status);
 
 internal sealed record FrameworkInfo(string Name, string? Version);
 
-internal sealed record OperationRecord(string Id, string Action, double StartMs, double? DurationMs, ImmutableArray<string> QueryIds);
+/// <summary>
+/// One call of the app into EF Core, such as a ToListAsync() or a SaveChangesAsync(), and the
+/// commands it ran; or a scope the app named with QueryProfiler.BeginOperation().
+/// </summary>
+/// <param name="Model">The table the operation reads or changes first; none for SaveChanges, which may change several.</param>
+/// <param name="DurationMs">From its first command's start to its last's end, reading included.</param>
+internal sealed record OperationRecord(
+    string Id,
+    string? Model,
+    string Action,
+    double StartMs,
+    double? DurationMs,
+    RecordError? Error,
+    ImmutableArray<OriginFrame>? Origin,
+    ImmutableArray<string> QueryIds);
 
 internal sealed record QueryRecord
 {
     public required string Id { get; init; }
+    public string? OpId { get; init; }
     public required string Sql { get; init; }
     public ImmutableArray<object?> Params { get; init; } = [];
     public required string Fingerprint { get; init; }

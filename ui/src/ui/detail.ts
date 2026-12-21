@@ -178,7 +178,7 @@ function operationsTab(context: Detail, profile: Profile): string {
       (op, index) => `<tr>
         <td class="num">${index + 1}</td>
         <td><b>${escape(label(op))}</b>${op.error ? `<span class="badge error">error</span>` : ""}
-          <div class="sub mono">${escape(compact(op.args ?? {}, 200))}</div>
+          ${op.args === undefined ? "" : `<div class="sub mono">${escape(compact(op.args, 200))}</div>`}
           ${op.error ? `<div class="sub">${escape(op.error.message)}</div>` : ""}</td>
         <td class="dur"><b>${ms(op.durationMs)}</b><div class="meter" style="width:${Math.max(4, ((op.durationMs ?? 0) / longest) * 100)}%"></div></td>
         <td>${count(op.queryIds.length, "query", "queries")}</td>
