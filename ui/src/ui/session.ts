@@ -13,6 +13,8 @@ export type SessionState = { loading: true } | { session: SessionAnalysis } | { 
 
 export interface SessionView {
   state?: SessionState;
+  /** Stops the analysis asked for, when it is still running. */
+  abort?: AbortController;
   /** Sections opened: an index's SQL or its queries, the folded findings. */
   open: ReadonlySet<string>;
 }
@@ -28,7 +30,7 @@ export function sessionSection(view: SessionView, base: string, kinds: KindCount
   const loading = state !== undefined && "loading" in state;
   const label = loading ? "Analyzing…" : state ? "Analyze again ›" : "Analyze the session ›";
   const button = stored
-    ? `<button class="analyze" data-action="session-analyze"${loading ? " disabled" : ""}>${label}</button>`
+    ? `<button class="analyze" data-action="session-analyze"${loading ? " disabled" : ""}>${label}</button>${loading ? `<button class="link" data-action="session-cancel">Cancel</button>` : ""}`
     : "";
   const head = `<div class="session-head"><h2>Analysis of the session</h2>${button}</div>`;
   const lead = (text: string) =>
@@ -36,7 +38,7 @@ export function sessionSection(view: SessionView, base: string, kinds: KindCount
   if (!stored) return lead("Nothing to analyze yet. Open a page of your app.");
   if (!state)
     return lead(
-      `Asks your database for the plan of every distinct statement in the last ${countedKinds(kinds)} (the same SQL with other values counts once), and adds up which indexes and fixes save the most time. Nothing is run.`,
+      `Asks your database for the plan of every distinct statement in the last ${countedKinds(kinds)} (the same SQL with other values counts once), and ranks indexes and fixes by the time observed in the statements they touch: the time at stake, not time they would save. Nothing is run.`,
     );
   if ("loading" in state) return lead("Asking the database about each statement…");
   if ("error" in state) return lead(`Couldn't analyze the session: ${escape(state.error)}`);
@@ -62,12 +64,19 @@ function summary(view: SessionView, session: SessionAnalysis): string {
         .join(", ")
     : "the database";
   const skipped = session.skipped
-    ? ` ${count(session.skipped, "statement")} could not be asked: ${session.skipped === 1 ? "its" : "their"} connection is gone, or is not one the profiler can ask.`
+    ? ` ${count(session.skipped, "statement")} could not be planned: several statements sent together, SQL recorded only in part, or a connection the profiler cannot ask.`
     : "";
+  const left = session.left
+    ? ` Only the ${session.analyzed + session.skipped + session.failed.length} with the most time were asked about; ${count(session.left, "more statement")} ${session.left === 1 ? "was" : "were"} left out.`
+    : "";
+  const run =
+    session.sample === "median"
+      ? "its median run, by duration"
+      : "its slowest run, which may carry unusual values";
   const failed = session.failed.length
     ? ` The database could not plan ${count(session.failed.length, "statement")}. ${toggle(view, "failed", "Show why", "Hide")}`
     : "";
-  return `${which} in ${countedKinds(session.kinds)}, each planned by ${databases} once, through its slowest run. Nothing was run.${skipped}${failed}`;
+  return `${which} in ${countedKinds(session.kinds)}, each planned by ${databases} once, through ${run}. Nothing was run.${skipped}${left}${failed}`;
 }
 
 function failures(view: SessionView, session: SessionAnalysis): string {
@@ -95,17 +104,17 @@ function indexesTable(view: SessionView, base: string, session: SessionAnalysis)
       </tr>`,
     )
     .join("");
-  return `<h3>Indexes to add</h3><table><thead><tr><th>Index</th><th>Fixes</th><th>Runs</th><th>Time</th><th>Where</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<h3>Indexes to add</h3><table><thead><tr><th>Index</th><th>Fixes</th><th>Runs</th><th>Time observed</th><th>Where</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function indexCell(view: SessionView, base: string, pick: IndexPick): string {
-  const shown = pick.prisma ?? pick.sql ?? pick.name;
+  const shown = pick.code ?? pick.prisma ?? pick.sql ?? pick.name;
   const sqlKey = `sql:${pick.name}`;
   const queriesKey = `queries:${pick.name}`;
   const [only] = pick.shapes;
   const acts = [
     copyButton(shown),
-    pick.prisma && pick.sql ? toggle(view, sqlKey, "Show SQL", "Hide SQL") : "",
+    (pick.code ?? pick.prisma) && pick.sql ? toggle(view, sqlKey, "Show SQL", "Hide SQL") : "",
     pick.shapes.length === 1 && only
       ? openLink(base, only.example, "Open the query ›")
       : toggle(view, queriesKey, `Show the ${pick.shapes.length} queries`, "Hide the queries"),
@@ -114,7 +123,7 @@ function indexCell(view: SessionView, base: string, pick: IndexPick): string {
     ? `<div class="sub">Also serves the queries ${pick.covers.map((name) => `<span class="mono">${escape(name)}</span>`).join(", ")} was suggested for.</div>`
     : "";
   const sql =
-    pick.prisma && pick.sql && view.open.has(sqlKey)
+    (pick.code ?? pick.prisma) && pick.sql && view.open.has(sqlKey)
       ? `<div class="line"><span class="mono">${escape(pick.sql)}</span>${copyButton(pick.sql)}</div>`
       : "";
   const shapes = view.open.has(queriesKey)
@@ -156,7 +165,7 @@ function rulesTable(view: SessionView, base: string, rules: RuleSum[]): string {
   const fold = folded.length
     ? `<div class="fold">${toggle(view, "rules", "▸", "▾")} <b>${[more ? count(more, "more warning") : "", info ? count(info, "info finding") : ""].filter(Boolean).join(" and ")}</b> ${toggle(view, "rules", "Show", "Hide")}</div>`
     : "";
-  return `<h3>What the rules find</h3><table><thead><tr><th></th><th>Finding</th><th>Queries</th><th>Runs</th><th>Time</th><th></th></tr></thead><tbody>${rows}</tbody></table>${fold}`;
+  return `<h3>What the rules find</h3><table><thead><tr><th></th><th>Finding</th><th>Queries</th><th>Runs</th><th>Time observed</th><th></th></tr></thead><tbody>${rows}</tbody></table>${fold}`;
 }
 
 function tablesTable(tables: TableUse[]): string {
@@ -173,7 +182,7 @@ function tablesTable(tables: TableUse[]): string {
       </tr>`,
     )
     .join("");
-  return `<h3>Tables</h3><table><thead><tr><th>Table</th><th>Queries</th><th>Runs</th><th>Time</th><th>Read in full</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<h3>Tables</h3><table><thead><tr><th>Table</th><th>Queries</th><th>Runs</th><th>Time observed</th><th>Read in full</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function notesList(session: SessionAnalysis): string {
@@ -185,7 +194,7 @@ function notesList(session: SessionAnalysis): string {
 }
 
 function noteHtml(note: Finding, manual: string): string {
-  const shown = note.fix?.prisma ?? note.fix?.sql;
+  const shown = note.fix?.code ?? note.fix?.prisma ?? note.fix?.sql;
   const fix = note.fix
     ? `<span class="fix">${escape(note.fix.text)}</span>${shown ? `<div class="line"><span class="mono">${escape(shown)}</span>${copyButton(shown)}</div>` : ""}`
     : "";
@@ -219,12 +228,22 @@ export function sessionAction(
     case "session-analyze":
       if (view.state && "loading" in view.state) return true;
       view.state = { loading: true };
+      const abort = (view.abort = new AbortController());
       rerender();
-      void askProfiler<SessionAnalysis>(`${base}/api/stats/analysis`).then((result) => {
+      void askProfiler<SessionAnalysis>(`${base}/api/stats/analysis`, { signal: abort.signal }).then((result) => {
+        // Cancelled: the server stops asking when the request closes, and nothing is shown.
+        if (abort.signal.aborted) return;
+        view.abort = undefined;
         view.state = "error" in result ? result : { session: result.body };
         view.open = new Set();
         rerender();
       });
+      return true;
+    case "session-cancel":
+      view.abort?.abort();
+      view.abort = undefined;
+      view.state = undefined;
+      rerender();
       return true;
     case "session-section": {
       const key = target.dataset.key!;

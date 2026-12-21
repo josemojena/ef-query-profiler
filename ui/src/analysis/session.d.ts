@@ -9,7 +9,7 @@ export interface Shape {
     runs: number;
     totalMs: number;
     routes: string[];
-    /** The slowest run, to open it. */
+    /** The run the database was asked about, to open it: the median by duration, or the slowest. */
     example: {
         token: string;
         queryId: string;
@@ -21,6 +21,8 @@ export interface IndexPick {
     columns: string[];
     name: string;
     prisma?: string;
+    /** The EF Core code that adds it. */
+    code?: string;
     sql?: string;
     shapes: Shape[];
     runs: number;
@@ -58,6 +60,10 @@ export interface SessionAnalysis {
     analyzed: number;
     /** Shapes the database could not be asked about: no connection, or no plan for them. */
     skipped: number;
+    /** Shapes not asked about: only the ones with the most time are. */
+    left?: number;
+    /** Which run of each shape was planned. */
+    sample?: "median" | "slowest";
     /** Shapes the database refused to plan, with what it said. */
     failed: {
         sql: string;

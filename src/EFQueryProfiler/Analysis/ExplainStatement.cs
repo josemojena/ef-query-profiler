@@ -65,6 +65,10 @@ internal static partial class ExplainStatement
             $"Its parameters' values are hidden, and PostgreSQL {server.Major} cannot plan without them: PostgreSQL 12 and later can, and EnableSensitiveDataLogging() shows the values.");
     }
 
+    /// <summary>A read or a write: a statement with a plan, unlike BEGIN, SAVEPOINT or SET.</summary>
+    public static bool IsStatement(string sql) =>
+        FirstWord(SqlTokenizer.Tokenize(sql)) is { } word && (Reads.Contains(word) || Writes.Contains(word));
+
     /// <summary>
     /// What to run with EXPLAIN ANALYZE: a read with the values the app sent. A write would change
     /// the data, a locking read would hold its rows, and stand-ins for hidden values measure another query.

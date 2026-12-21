@@ -40,6 +40,7 @@ public static class QueryProfilerServiceCollectionExtensions
             services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
             services.TryAddSingleton<QueryExplainer>();
+            services.TryAddSingleton<SessionAnalyzer>();
             return services;
         }
     }

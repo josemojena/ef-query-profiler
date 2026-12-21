@@ -5,7 +5,9 @@ EF Core ran, how long each query took, how many rows it read, and the line of yo
 it. It finds N+1 loops, repeated queries and slow ones, and suggests the LINQ that fixes each
 loop. It reads each statement for hints, such as a `LIKE` no index can use, and on PostgreSQL
 shows the plan the database would choose for it, what its tables' indexes and statistics say
-about it, and the index that would help, as SQL and as `HasIndex` for your model. It shows all this in a browser panel at
+about it, and the index that would help, as SQL and as `HasIndex` for your model. Across the
+requests it has kept, it ranks the indexes, rules and tables by the time their queries took. It
+shows all this in a browser panel at
 `/_profiler` and, if you want, as one line per request in the terminal.
 
 > Prerelease. The API can still change before 1.0.
@@ -113,6 +115,9 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
   `pg_class`, as VACUUM does, and a rollback keeps it: on a table PostgreSQL had not counted yet,
   that count stays, and the trial says so. With `MeasurePlans` on, each side also runs three
   times, after a run that warms the cache.
+- Analyze session only asks for plans, as Explain plan does: it measures nothing and creates
+  nothing. It plans each distinct statement once, through its median run, four at a time, up to
+  the 50 with the most time; it says how many it left out. Cancel, or closing the panel, stops it.
 
 ## Requirements
 

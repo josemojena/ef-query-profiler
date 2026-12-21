@@ -38,7 +38,8 @@ internal sealed record ProfilerStats(
 
 /// <param name="Root">Where origins' paths start, so the panel can open them in an editor. Only local pages see it.</param>
 /// <param name="Findings">The panel can ask for each profile's findings: the hints read from the SQL alone.</param>
-internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold, string Root, bool Findings);
+/// <param name="Analysis">The panel can ask the database about the whole session.</param>
+internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold, string Root, bool Findings, bool Analysis);
 
 internal sealed record ApiError(string Error, string? Message = null);
 

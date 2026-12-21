@@ -35,11 +35,12 @@ internal static class ProfilerApi
         api.MapDelete("/profiles", ClearProfiles);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
+        api.MapGet("/stats/analysis", AnalyzeSessionAsync);
         api.MapGet("/stats", (ProfileHistory history) =>
             TypedResults.Json(ProfilerStatsBuilder.Build(history.Snapshot()), ProfileJson.Default.ProfilerStats));
         api.MapGet("/meta", (IOptions<QueryProfilerOptions> options, SourceOrigin origins) =>
             TypedResults.Json(
-                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold, origins.Root, Findings: true),
+                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold, origins.Root, Findings: true, Analysis: true),
                 ProfileJson.Default.ProfilerMeta));
     }
 
@@ -101,6 +102,15 @@ internal static class ProfilerApi
         return analysis is not null
             ? TypedResults.Json(analysis, ProfileJson.Default.QueryAnalysis)
             : TypedResults.Json(new ApiError(refusal!.Error, refusal.Message), ProfileJson.Default.ApiError, statusCode: refusal.Status);
+    }
+
+    // Asks the database about every statement shape of the stored profiles; closing the request cancels it.
+    private static async Task<Results<JsonHttpResult<SessionAnalysis>, JsonHttpResult<ApiError>>> AnalyzeSessionAsync(
+        HttpContext http, ProfileHistory history, SessionAnalyzer analyzer, CancellationToken cancellationToken)
+    {
+        if (!http.Request.Headers.ContainsKey(LocalOnlyFilter.ActionHeader))
+            return TypedResults.Json(new ApiError("forbidden"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status403Forbidden);
+        return TypedResults.Json(await analyzer.AnalyzeAsync(history.Snapshot(), cancellationToken), ProfileJson.Default.SessionAnalysis);
     }
 
     // Creates an index in a transaction that is rolled back: only an index the analysis itself suggests.
