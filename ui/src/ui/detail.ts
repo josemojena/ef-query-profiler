@@ -14,6 +14,7 @@ import {
   fromRequest,
   ms,
   shortPath,
+  statusText,
   statusTone,
   type Editor,
 } from "./format.js";
@@ -300,7 +301,7 @@ function requestTab(context: Detail, profile: Profile): string {
     ["URL", `<span class="mono">${escape(profile.request.url)}</span>`],
     [
       "Status",
-      `<span class="status tone-${statusTone(profile.response?.status)}">${profile.response?.status ?? "…"}</span>`,
+      `<span class="status tone-${statusTone(profile.response?.status)}">${statusText(profile) || "–"}</span>`,
     ],
     ["Kind", profile.kind],
     ["Duration", ms(profile.durationMs)],

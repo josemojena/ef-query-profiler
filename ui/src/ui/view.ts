@@ -56,7 +56,7 @@ function strip(state: ViewState): string {
     ? `${kindPill(page)}
        <span class="url">${escape(page.request.url)}</span>
        ${state.calls.length ? `<span><b>${state.calls.length}</b> ${state.calls.length === 1 ? "call" : "calls"}</span>` : ""}
-       <span><b>${sum.queries}</b> queries</span>
+       <span><b>${sum.queries}</b> ${sum.queries === 1 ? "query" : "queries"}</span>
        <span class="db"><b>${ms(sum.dbTimeMs)}</b> in DB</span>
        ${sum.warnings ? `<span><i class="dot"></i>${counted(sum.warnings, "warning")}</span>` : ""}
        ${sum.errors ? `<span><i class="dot bad"></i>${counted(sum.errors, "error")}</span>` : ""}`
@@ -78,7 +78,7 @@ const counted = (n: number, one: string) =>
 function pill(state: ViewState): string {
   const sum = totals(state);
   return `<button class="pill" data-action="restore" title="Open the database profiler">${LOGO}${
-    state.page ? `<b>${sum.queries}</b> queries · ${ms(sum.dbTimeMs)}` : "Query Profiler"
+    state.page ? `<b>${sum.queries}</b> ${sum.queries === 1 ? "query" : "queries"} · ${ms(sum.dbTimeMs)}` : "Query Profiler"
   }${sum.warnings ? ` · <i class="dot"></i>${sum.warnings}` : ""}</button>`;
 }
 

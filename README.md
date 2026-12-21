@@ -34,6 +34,17 @@ dotnet run --project samples/ControllersApi   # http://localhost:5081
 Both samples apply the migrations and seed six users with two posts each when they start. The
 tests need only Docker: they start their own PostgreSQL with Testcontainers.
 
+The profiler's panel is at `/_profiler` on either sample. ControllersApi's page at `/` shows the bar
+on HTML that .NET serves. For a SPA that Vite serves, start MinimalApi and then:
+
+```bash
+cd samples/SpaClient && npm install
+npm run dev          # http://localhost:5180, calling the API through Vite's proxy
+npm run dev:direct   # the same, calling http://localhost:5080 across origins
+```
+
+The panel's source is in `ui/`; `npm run build` there updates the scripts embedded in the library.
+
 A new migration, after changing the model in `samples/Shared/Data`:
 
 ```bash
@@ -48,6 +59,8 @@ Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
 | ----------------------------- | -------------------------------------------- |
 | `src/EFQueryProfiler`         | The library, the future NuGet package        |
 | `samples/MinimalApi`          | A Minimal API that uses it                   |
-| `samples/ControllersApi`      | The same API with controllers                |
-| `samples/Shared`              | Model and services shared by both samples    |
+| `samples/ControllersApi`      | The same API with controllers, and a page    |
+| `samples/SpaClient`           | A React SPA, served by Vite, that calls it   |
+| `samples/Shared`              | Model and services shared by both APIs       |
+| `ui`                          | The panel and the bar, in TypeScript         |
 | `tests/EFQueryProfiler.Tests` | xUnit v3 tests, on Microsoft.Testing.Platform |

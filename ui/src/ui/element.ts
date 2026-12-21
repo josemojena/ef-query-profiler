@@ -68,6 +68,7 @@ export class ProfilerToolbar extends HTMLElement {
   disconnectedCallback() {
     this.#stopFollowing?.();
     this.#tracker?.listeners.delete(this.#onCall);
+    this.#tracker?.pageListeners.delete(this.#onPage);
   }
 
   // Shows nothing until the API answers: profiler off, or its routes not mounted.
@@ -88,6 +89,7 @@ export class ProfilerToolbar extends HTMLElement {
     });
     this.#tracker = installTracker(base);
     this.#tracker.listeners.add(this.#onCall);
+    this.#tracker.pageListeners.add(this.#onPage);
     onNavigation(() => {
       this.#navigatedTo = location.pathname;
       this.#settleNavigation();
@@ -180,6 +182,12 @@ export class ProfilerToolbar extends HTMLElement {
     if (this.#state.pinned) this.#follow(call.token);
     else void this.#showPage(call.token, true);
   }
+
+  /** A client navigation opened another page: the bar moves to it, unless one was picked. */
+  #onPage = (token: string) => {
+    if (this.#state.pinned) this.#follow(token);
+    else void this.#showPage(token, true);
+  };
 
   #onCall = (call: Call) => {
     this.#calls.push(call);

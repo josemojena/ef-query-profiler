@@ -2,7 +2,7 @@ import type { Profile, ProfileListItem, StatementStat, Stats } from "../core/ind
 import { LOGO } from "./brand.js";
 import { count, countedKinds } from "./count.js";
 import { detail, tabLabel, type Detail, type DetailTab } from "./detail.js";
-import { escape, fromRequest, kindPill, ms, statusTone } from "./format.js";
+import { escape, fromRequest, kindPill, ms, statusText, statusTone } from "./format.js";
 import { sessionSection, type SessionView } from "./session.js";
 import { themeSwitch, type Theme } from "./theme.js";
 
@@ -96,8 +96,9 @@ function profileView(state: PageState, profile: Profile): string {
     ([tab, label]) =>
       `<button class="tab${state.tab === tab ? " on" : ""}" data-action="tab" data-tab="${tab}">${tabLabel(profile, tab, label)}${counts[tab] === undefined ? "" : ` (${counts[tab]})`}</button>`,
   ).join("");
+  const status = statusText(profile);
   const title = fromRequest(profile)
-    ? `${escape(profile.request.method)} ${escape(profile.request.url)} · <span class="status tone-${statusTone(profile.response?.status)}">${profile.response?.status ?? "…"}</span>`
+    ? `${escape(profile.request.method)} ${escape(profile.request.url)}${status ? ` · <span class="status tone-${statusTone(profile.response?.status)}">${status}</span>` : ""}`
     : `${profile.kind} ${escape(profile.request.url)}`;
   const how = fromRequest(profile) ? profile.kind : "outside any request";
   return `<header class="head">

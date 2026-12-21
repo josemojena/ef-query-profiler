@@ -1,4 +1,5 @@
 using EFQueryProfiler.Analysis;
+using EFQueryProfiler.Api;
 using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
@@ -24,13 +25,23 @@ internal sealed class QueryProfilerMiddleware(
     private readonly PathString _basePath = options.Value.BasePath;
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments(_basePath))
+        var request = context.Request;
+        var preflight = HttpMethods.IsOptions(request.Method) && request.Headers.ContainsKey("Access-Control-Request-Method");
+        if (request.Path.StartsWithSegments(_basePath))
+        {
+            if (preflight)
+                await LocalOnlyFilter.PreflightAsync(context);
+            else
+                await next(context);
+            return;
+        }
+        // The browser's own question before a cross-origin call: no app code runs for it.
+        if (preflight)
         {
             await next(context);
             return;
         }
 
-        var request = context.Request;
         var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
         // The query string is left out: it often carries tokens and other values.
         var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time)

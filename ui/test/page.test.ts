@@ -94,3 +94,13 @@ describe("the panel, fed by the .NET API", () => {
     assert.equal(runnableSql(query), query.sql);
   });
 });
+
+describe("a request's status", () => {
+  it("is an ellipsis only while the request runs", async () => {
+    const { statusText } = await import("../src/ui/format.js");
+    assert.equal(statusText({ response: { status: 200 }, outcome: "completed" }), 200);
+    assert.equal(statusText({ outcome: undefined }), "…");
+    assert.equal(statusText({ outcome: "failed" }), "failed");
+    assert.equal(statusText({ outcome: "completed" }), "");
+  });
+});

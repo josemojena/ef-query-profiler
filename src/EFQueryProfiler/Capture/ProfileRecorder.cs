@@ -19,9 +19,11 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private int _unrecorded;
     private bool _completed;
 
-    public string Token { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
+    public string Token { get; } = NewToken();
     public long StartedAt { get; } = time.GetUtcNow().ToUnixTimeMilliseconds();
     public string? ParentToken { get; init; }
+
+    public static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
 
     private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 

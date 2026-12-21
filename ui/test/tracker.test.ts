@@ -46,6 +46,31 @@ describe("the tracker", () => {
     assert.equal(sent[0]!.headers.get("X-Debug-Parent"), null);
   });
 
+  it("tags calls to the app's other servers, but not the profiler on them or third parties", async () => {
+    const api = "http://localhost:5080";
+    installTracker(`${api}/_profiler`, "a1b2c3", [ORIGIN, api]);
+
+    await fetch(`${api}/lab/fixed`);
+    await fetch(`${api}/_profiler/api/profiles`);
+    await fetch("https://cdn.example.com/lab/fixed");
+
+    assert.deepEqual(sent.map((r) => r.headers.get("X-Debug-Parent")), ["a1b2c3", null, null]);
+  });
+
+  it("holds calls until the page they belong to is open", async () => {
+    const tracker = installTracker("/_profiler");
+    let open!: () => void;
+    tracker.pending = new Promise<void>((resolve) => (open = resolve)).then(() => (tracker.page = "d4e5f6"));
+
+    const call = fetch(`${ORIGIN}/lab/fixed`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(sent.length, 0);
+    open();
+    await call;
+
+    assert.equal(sent[0]!.headers.get("X-Debug-Parent"), "d4e5f6");
+  });
+
   it("is installed once, so the bar and the early script share it", () => {
     const first = installTracker("/_profiler", "a1b2c3");
     const second = installTracker("/_profiler");

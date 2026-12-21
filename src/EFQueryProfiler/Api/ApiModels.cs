@@ -40,6 +40,10 @@ internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string B
 
 internal sealed record ApiError(string Error);
 
+internal sealed record PageRequest(string? Url);
+
+internal sealed record PageCreated(string Token);
+
 internal sealed record StreamReady(long Sequence, string Instance);
 
 internal sealed record StreamCleared(long Sequence);

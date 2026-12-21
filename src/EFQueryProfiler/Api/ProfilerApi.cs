@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Builder;
@@ -26,6 +27,7 @@ internal static class ProfilerApi
         api.MapGet("/profiles", ListProfiles);
         api.MapGet("/profiles/{token}", GetProfile);
         api.MapDelete("/profiles", ClearProfiles);
+        api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
         api.MapGet("/stats", (ProfileHistory history) =>
             TypedResults.Json(ProfilerStatsBuilder.Build(history.Snapshot()), ProfileJson.Default.ProfilerStats));
@@ -76,6 +78,42 @@ internal static class ProfilerApi
         events.Subscribe() is { } subscription
             ? TypedResults.ServerSentEvents(ProfileStream.ReadAsync(events, subscription, limits.StreamHeartbeat, cancellationToken))
             : TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+    private const int MaxPageUrl = 2048;
+
+    // A page the server did not render, such as a SPA's, so the calls it makes have a page to hang under.
+    private static async Task<Results<JsonHttpResult<PageCreated>, JsonHttpResult<ApiError>>> OpenPageAsync(
+        HttpRequest request, ProfileHistory history, TimeProvider time, CancellationToken cancellationToken)
+    {
+        PageRequest? page;
+        try
+        {
+            page = await request.ReadFromJsonAsync(ProfileJson.Default.PageRequest, cancellationToken);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return BadRequest("the body must be JSON like {\"url\": \"/users\"}");
+        }
+        // Like a request's, the page's query string is left out.
+        var url = page?.Url?.Split('?', '#')[0];
+        if (url is not { Length: > 0 and <= MaxPageUrl } || url[0] != '/' || url.StartsWith("//", StringComparison.Ordinal))
+            return BadRequest($"url must be a path starting with / and at most {MaxPageUrl} characters");
+
+        var profile = new Profile
+        {
+            Token = ProfileRecorder.NewToken(),
+            Kind = ProfileKind.Document,
+            Request = new RequestInfo("GET", url, null, null),
+            Outcome = ProfileOutcome.Completed,
+            StartedAt = time.GetUtcNow().ToUnixTimeMilliseconds(),
+            DurationMs = 0,
+            Framework = new FrameworkInfo("browser", null),
+            Queries = [],
+            Summary = new ProfileSummary(0, 0, OperationCount: 0, ErrorCount: 0, UnrecordedQueries: null),
+        };
+        history.Add(profile);
+        return TypedResults.Json(new PageCreated(profile.Token), ProfileJson.Default.PageCreated);
+    }
 
     private static NoContent ClearProfiles(ProfileHistory history)
     {

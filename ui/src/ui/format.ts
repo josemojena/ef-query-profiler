@@ -57,8 +57,15 @@ const WORK_KINDS = new Set<ProfileKind>(["script", "startup", "task", "backgroun
 /** Whether a request started the profile, rather than a script, a task or a server's own work. */
 export const fromRequest = (item: { kind: ProfileKind }) => !WORK_KINDS.has(item.kind);
 
+/**
+ * A request's status; while it runs, "…". A finished one may have none: it failed before answering,
+ * or it is a page the server did not render, which only the browser saw.
+ */
+export const statusText = (item: Pick<ProfileListItem, "response" | "outcome">) =>
+  item.response?.status ?? (item.outcome === undefined ? "…" : item.outcome === "completed" ? "" : item.outcome);
+
 /** What the profile is, in a pill: a request's method and status, in colour, or what ran, in grey. */
-export const kindPill = (item: Pick<ProfileListItem, "kind" | "request" | "response">) =>
+export const kindPill = (item: Pick<ProfileListItem, "kind" | "request" | "response" | "outcome">) =>
   fromRequest(item)
-    ? `<span class="status tone-${statusTone(item.response?.status)}">${escape(item.request.method)} ${item.response?.status ?? "…"}</span>`
+    ? `<span class="status tone-${statusTone(item.response?.status)}">${`${escape(item.request.method)} ${statusText(item)}`.trim()}</span>`
     : `<span class="status tone-muted">${item.kind}</span>`;
