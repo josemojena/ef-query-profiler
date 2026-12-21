@@ -20,6 +20,7 @@ internal static class QueryProfilerStart
         if (!environment.IsDevelopment() || configuration["EF_QUERY_PROFILER_DISABLED"] == "1")
             return false;
 
+        services.GetRequiredService<ProfileSender>().Start();
         var outside = services.GetRequiredService<OutsideProfiles>();
         outside.Start();
         services.GetRequiredService<EfCoreCommandObserver>().Start();

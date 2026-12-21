@@ -15,6 +15,8 @@ public sealed class ProfiledApp : IAsyncDisposable
 
     public HttpClient Client => _app.GetTestClient();
 
+    public TestServer Server => _app.GetTestServer();
+
     public IServiceProvider Services => _app.Services;
 
     public Task<HttpContext> SendAsync(Action<HttpContext> configure) =>

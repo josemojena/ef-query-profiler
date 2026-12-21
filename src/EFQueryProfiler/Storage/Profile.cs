@@ -119,6 +119,8 @@ internal enum ProfileOutcome
     [JsonStringEnumMemberName("completed")] Completed,
     [JsonStringEnumMemberName("failed")] Failed,
     [JsonStringEnumMemberName("cancelled")] Cancelled,
+    /// <summary>A snapshot of a profile still recording, sent by another process.</summary>
+    [JsonStringEnumMemberName("running")] Running,
 }
 
 internal enum QueryOutcome

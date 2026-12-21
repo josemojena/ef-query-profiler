@@ -24,6 +24,8 @@ namespace EFQueryProfiler.Storage;
 [JsonSerializable(typeof(IndexTrial))]
 [JsonSerializable(typeof(SessionAnalysis))]
 [JsonSerializable(typeof(TrialRequest))]
+[JsonSerializable(typeof(ProfileUpload))]
+[JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(PageRequest))]
 [JsonSerializable(typeof(PageCreated))]
 [JsonSerializable(typeof(string))]

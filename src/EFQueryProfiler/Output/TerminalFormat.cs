@@ -30,7 +30,12 @@ internal static class TerminalFormat
         _ => "background",
     };
 
-    private static string Outcome(ProfileOutcome outcome) => outcome == ProfileOutcome.Failed ? "failed" : "cancelled";
+    private static string Outcome(ProfileOutcome outcome) => outcome switch
+    {
+        ProfileOutcome.Failed => "failed",
+        ProfileOutcome.Cancelled => "cancelled",
+        _ => "running",
+    };
 
     public static List<string> Warnings(Profile profile, string? root = null)
     {

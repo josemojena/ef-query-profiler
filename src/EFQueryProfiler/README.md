@@ -110,6 +110,27 @@ It records only in Development: set `DOTNET_ENVIRONMENT=Development`, as the wor
 `launchSettings.json` does. Outside Development, `ProfileTaskAsync()` only runs the task in its
 scope.
 
+**In your API's panel.** A worker or a console app can send its profiles to the panel of an app
+running on the same machine. Give both the same key, of 16 characters or more, and tell the sender
+where the panel is:
+
+| Setting                          | In the app with the panel | In the worker or console app       |
+| -------------------------------- | ------------------------- | ---------------------------------- |
+| `EF_QUERY_PROFILER_RECEIVER_KEY` | the key                   | the same key                       |
+| `EF_QUERY_PROFILER_SEND_TO`      | —                         | `http://localhost:5080/_profiler`  |
+
+They are also the options `ReceiverKey` and `SendTo`. Without a key, the panel takes no profiles.
+A console app's run says where it went:
+
+```text
+[ef-query-profiler] script ConsoleReport · 13 queries · 30.51 ms in db · 8 operations · 1 warning · 272.35 ms · c1b2a8
+  N+1        Posts.ToListAsync, 6 times  samples/Shared/Lab/UserPostsQueries.cs:18  → projection: 1 query instead of 7
+  http://localhost:5080/_profiler/c1b2a8
+```
+
+A script or a task that runs long shows in the panel as it grows, once a second. Explain plan
+works only in the panel of the process that ran the query.
+
 ## Options
 
 ```csharp
@@ -128,6 +149,8 @@ builder.Services.AddQueryProfiler(options =>
 | `Log`               | `false`      | One line per request in the terminal; `EF_QUERY_PROFILER_LOG=1` also turns it on |
 | `CaptureOrigin`     | `true`       | Finds the line of your code behind each query, about 40 µs a query |
 | `MeasurePlans`      | `false`      | Lets the panel run a read again with `EXPLAIN ANALYZE` to measure it; only for a database you can throw away |
+| `ReceiverKey`       | none         | Lets a worker or console app of this machine send its profiles to this panel with this key |
+| `SendTo`            | none         | Sends this process's profiles to that panel, as in `http://localhost:5080/_profiler` |
 
 The app checks the options when it starts, and an invalid value stops it with a clear message.
 
@@ -167,6 +190,11 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
 - Analyze session only asks for plans, as Explain plan does: it measures nothing and creates
   nothing. It plans each distinct statement once, through its median run, four at a time, up to
   the 50 with the most time; it says how many it left out. Cancel, or closing the panel, stops it.
+- A panel with `ReceiverKey` takes profiles from processes of the same machine that send its key,
+  never from a page: one with an `Origin` header is refused, as is one over 16 MB, of another
+  schema or with a wrong key. The key only proves the sender knows it: use a key of your own, not
+  a password. Sending never holds up the work: a queue that drops its oldest profiles when full,
+  three tries, and two seconds at most when the process ends.
 
 ## Requirements
 

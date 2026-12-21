@@ -26,7 +26,11 @@ public static class QueryProfilerServiceCollectionExtensions
             services.AddOptions<QueryProfilerOptions>()
                 .Configure(configure ?? (_ => { }))
                 .Configure<IConfiguration>((options, configuration) =>
-                    options.Log |= configuration["EF_QUERY_PROFILER_LOG"] == "1")
+                {
+                    options.Log |= configuration["EF_QUERY_PROFILER_LOG"] == "1";
+                    options.ReceiverKey ??= configuration["EF_QUERY_PROFILER_RECEIVER_KEY"];
+                    options.SendTo ??= configuration["EF_QUERY_PROFILER_SEND_TO"];
+                })
                 .ValidateOnStart();
             services.TryAddEnumerable(
                 ServiceDescriptor.Singleton<IValidateOptions<QueryProfilerOptions>, QueryProfilerOptionsValidator>());
@@ -41,6 +45,7 @@ public static class QueryProfilerServiceCollectionExtensions
                 provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
             services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
+            services.TryAddSingleton<ProfileSender>();
             services.TryAddSingleton<ProfileKeeper>();
             services.TryAddSingleton<OutsideProfiles>();
             services.TryAddSingleton<ProfileTasks>();

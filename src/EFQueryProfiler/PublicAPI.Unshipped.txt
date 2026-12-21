@@ -12,6 +12,10 @@ EFQueryProfiler.QueryProfilerOptions.MeasurePlans.set -> void
 EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.get -> int
 EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.set -> void
 EFQueryProfiler.QueryProfilerOptions.QueryProfilerOptions() -> void
+EFQueryProfiler.QueryProfilerOptions.ReceiverKey.get -> string?
+EFQueryProfiler.QueryProfilerOptions.ReceiverKey.set -> void
+EFQueryProfiler.QueryProfilerOptions.SendTo.get -> string?
+EFQueryProfiler.QueryProfilerOptions.SendTo.set -> void
 EFQueryProfiler.QueryProfilerOptions.SlowQueryMs.get -> double
 EFQueryProfiler.QueryProfilerOptions.SlowQueryMs.set -> void
 EFQueryProfiler.QueryProfilerScriptTagHelper

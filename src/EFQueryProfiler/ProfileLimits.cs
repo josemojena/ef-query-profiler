@@ -9,6 +9,10 @@ internal sealed record ProfileLimits
     public int ActiveProfiles { get; init; } = 100;
     public int QueriesPerProfile { get; init; } = 1_000;
     public int SqlLength { get; init; } = 10_000;
+    /// <summary>The most a profile another process sends may weigh.</summary>
+    public long UploadBytes { get; init; } = 16 * 1024 * 1024;
+    /// <summary>How often a running script or task is sent again while it grows.</summary>
+    public TimeSpan SnapshotEvery { get; init; } = TimeSpan.FromSeconds(1);
     public long Bytes { get; init; } = 32 * 1024 * 1024;
     public int StreamClients { get; init; } = 16;
     public int StreamBuffer { get; init; } = 256;

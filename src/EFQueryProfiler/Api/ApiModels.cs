@@ -53,3 +53,12 @@ internal sealed record PageCreated(string Token);
 internal sealed record StreamReady(long Sequence, string Instance);
 
 internal sealed record StreamCleared(long Sequence);
+
+/// <summary>
+/// A profile another process sends to this panel. The same token with a higher revision replaces
+/// it: a running profile's snapshots, then its end. A retry sends the same revision again.
+/// </summary>
+internal sealed record ProfileUpload(int SchemaVersion, int Revision, Profile Profile)
+{
+    public const int CurrentSchema = 1;
+}

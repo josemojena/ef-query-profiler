@@ -5,8 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace EFQueryProfiler.Capture;
 
-/// <summary>Where every finished profile goes: its warnings, the history and the terminal.</summary>
-internal sealed class ProfileKeeper(ProfileHistory history, ProfileTerminal terminal, IOptions<QueryProfilerOptions> options)
+/// <summary>Where every finished profile goes: its warnings, the history, the terminal and another app's panel.</summary>
+internal sealed class ProfileKeeper(ProfileHistory history, ProfileTerminal terminal, ProfileSender sender, IOptions<QueryProfilerOptions> options)
 {
     private readonly QueryProfilerOptions _options = options.Value;
 
@@ -15,6 +15,7 @@ internal sealed class ProfileKeeper(ProfileHistory history, ProfileTerminal term
         profile = profile with { Warnings = ProfileAnalyzer.Analyze(profile, _options) };
         history.Add(profile);
         terminal.Write(profile);
+        sender.Send(profile);
         return profile;
     }
 }

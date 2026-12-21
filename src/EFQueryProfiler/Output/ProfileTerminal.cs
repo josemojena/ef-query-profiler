@@ -21,9 +21,13 @@ internal sealed class ProfileTerminal(IOptions<QueryProfilerOptions> options, So
     }
 
     /// <summary>A script's run, printed as it ends whatever <see cref="QueryProfilerOptions.Log"/> says: there is no panel to see it in.</summary>
-    public void WriteRun(Profile profile)
+    public void WriteRun(Profile profile, string? footer = null)
     {
-        var lines = TerminalFormat.Warnings(profile, origins.Root).Select(line => "  " + line).Prepend(TerminalFormat.Profile(profile));
+        var lines = TerminalFormat.Warnings(profile, origins.Root)
+            .Append(footer)
+            .OfType<string>()
+            .Select(line => "  " + line)
+            .Prepend(TerminalFormat.Profile(profile));
         // One write per profile, so concurrent requests never interleave their lines.
         _options.Output.Write(string.Join(Environment.NewLine, lines) + Environment.NewLine);
     }

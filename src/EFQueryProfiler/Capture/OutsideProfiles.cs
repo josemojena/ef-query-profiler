@@ -18,6 +18,7 @@ internal sealed class OutsideProfiles(
     ProfileContext profiles,
     ProfileKeeper keeper,
     ProfileTerminal terminal,
+    ProfileSender sender,
     ProfileLimits limits,
     TimeProvider time,
     IHostEnvironment environment,
@@ -75,6 +76,7 @@ internal sealed class OutsideProfiles(
         }
         if (startup is not null)
         {
+            sender.Unwatch(startup);
             startup.Kind = ProfileKind.Startup;
             Finish(startup);
         }
@@ -96,10 +98,17 @@ internal sealed class OutsideProfiles(
             _idle?.Dispose();
         }
         AppDomain.CurrentDomain.ProcessExit -= Exiting;
-        if (last is null || last.Empty)
+        if (last is null)
+            return;
+        sender.Unwatch(last);
+        if (last.Empty)
             return;
         if (script)
-            terminal.WriteRun(keeper.Keep(last.Complete(ProfileOutcome.Completed)));
+        {
+            var profile = keeper.Keep(last.Complete(ProfileOutcome.Completed));
+            // The process ends after this: the profile must leave before.
+            terminal.WriteRun(profile, sender.PanelUrl is null ? null : sender.Flush(profile.Token) ?? $"not sent: no panel answered at {sender.PanelUrl}");
+        }
         else
             Finish(last);
     }
@@ -132,9 +141,14 @@ internal sealed class OutsideProfiles(
         {
             if (_closed)
                 return null;
-            _open ??= _serving
-                ? new ProfileRecorder(ProfileKind.Background, "", "", limits, time) { Measures = options.Value.MeasurePlans }
-                : new ProfileRecorder(ProfileKind.Script, "", environment.ApplicationName, limits, time) { Measures = options.Value.MeasurePlans };
+            if (_open is null)
+            {
+                _open = _serving
+                    ? new ProfileRecorder(ProfileKind.Background, "", "", limits, time) { Measures = options.Value.MeasurePlans }
+                    : new ProfileRecorder(ProfileKind.Script, "", environment.ApplicationName, limits, time) { Measures = options.Value.MeasurePlans };
+                if (!_serving)
+                    sender.Watch(_open);
+            }
             if (_serving)
                 Settle();
             return _open;

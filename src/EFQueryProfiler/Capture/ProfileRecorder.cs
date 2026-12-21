@@ -27,6 +27,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private readonly HashSet<Exception> _executionErrors = new(ReferenceEqualityComparer.Instance);
     private int _executionsCancelled;
     private int _unrecorded;
+    private int _changes;
     private bool _completed;
 
     public string Token { get; } = NewToken();
@@ -114,6 +115,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
                 _unrecorded++;
                 return;
             }
+            _changes++;
             _indexById[id] = _commands.Count;
             _commands.Add(new RecordedCommand(text, commandMethod, source, startMs.Value)
             {
@@ -159,7 +161,10 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         lock (_lock)
         {
             if (!_completed && _indexById.TryGetValue(id, out var index))
+            {
                 _commands[index] = update(_commands[index]);
+                _changes++;
+            }
         }
     }
 
@@ -220,6 +225,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         lock (_lock)
         {
             _openReaders.RemoveAll(reader => reader.Command == commandId);
+            _changes++;
             if (!_completed && _indexById.TryGetValue(commandId, out var index))
                 _commands[index] = _commands[index] with
                 {
@@ -258,12 +264,27 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         }
     }
 
+    /// <summary>Grows with each command, row count or reader EF Core reports: a snapshot is due when it changed.</summary>
+    public int Changes
+    {
+        get
+        {
+            lock (_lock)
+                return _changes;
+        }
+    }
+
     public Profile Complete(ProfileOutcome outcome) => Complete(null, outcome);
 
-    public Profile Complete(HttpContext? context, ProfileOutcome outcome)
+    /// <summary>What it recorded so far, as a running profile; it goes on recording.</summary>
+    public Profile Snapshot() => Build(null, ProfileOutcome.Running, Read(complete: false));
+
+    public Profile Complete(HttpContext? context, ProfileOutcome outcome) => Build(context, outcome, Read(complete: true));
+
+    private Profile Build(HttpContext? context, ProfileOutcome outcome, (RecordedCommand[] Commands, RecordedOperation[] Operations, int Unrecorded) recorded)
     {
         var durationMs = ElapsedMs;
-        var (commands, operations, unrecorded) = Close();
+        var (commands, operations, unrecorded) = recorded;
         var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", OperationId(command.Operation), Measures)).ToImmutableArray();
         var operationRecords = operations
             .Select((operation, index) => operation.ToRecord(OperationId(index)!, [.. queries.Where(q => q.OpId == OperationId(index))]))
@@ -301,11 +322,11 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
 
     private static string? OperationId(int? index) => index is { } i ? $"op_{i + 1}" : null;
 
-    private (RecordedCommand[] Commands, RecordedOperation[] Operations, int Unrecorded) Close()
+    private (RecordedCommand[] Commands, RecordedOperation[] Operations, int Unrecorded) Read(bool complete)
     {
         lock (_lock)
         {
-            _completed = true;
+            _completed |= complete;
             return ([.. _commands], [.. _operations], _unrecorded);
         }
     }

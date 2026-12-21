@@ -11,6 +11,7 @@ internal sealed class ProfileTasks(
     ProfileContext profiles,
     ActiveProfiles active,
     ProfileKeeper keeper,
+    ProfileSender sender,
     ProfileLimits limits,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
@@ -28,6 +29,7 @@ internal sealed class ProfileTasks(
                 return await InScopeAsync(scopes, task, cancellationToken);
         }
 
+        sender.Watch(recorder);
         var outcome = ProfileOutcome.Failed;
         try
         {
@@ -46,6 +48,7 @@ internal sealed class ProfileTasks(
         finally
         {
             active.Remove(recorder);
+            sender.Unwatch(recorder);
             keeper.Keep(recorder.Complete(outcome));
         }
     }

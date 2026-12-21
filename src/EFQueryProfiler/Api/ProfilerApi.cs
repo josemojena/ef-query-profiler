@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace EFQueryProfiler.Api;
@@ -33,6 +34,8 @@ internal static class ProfilerApi
         api.MapGet("/profiles/{token}/queries/{id}/analysis", AnalyzeAsync);
         api.MapPost("/profiles/{token}/queries/{id}/trial", TrialAsync);
         api.MapDelete("/profiles", ClearProfiles);
+        if (endpoints.ServiceProvider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.ReceiverKey is not null)
+            api.MapPost("/profiles", ProfileReceiver.ReceiveAsync);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
         api.MapGet("/stats/analysis", AnalyzeSessionAsync);

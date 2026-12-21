@@ -4,7 +4,9 @@
     "ConsoleReport": {
       "commandName": "Project",
       "environmentVariables": {
-        "DOTNET_ENVIRONMENT": "Development"
+        "DOTNET_ENVIRONMENT": "Development",
+        "EF_QUERY_PROFILER_RECEIVER_KEY": "samples-local-key-not-a-secret",
+        "EF_QUERY_PROFILER_SEND_TO": "http://localhost:5080/_profiler"
       }
     }
   }

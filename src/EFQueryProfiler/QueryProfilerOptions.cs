@@ -35,7 +35,26 @@ public sealed class QueryProfilerOptions
     /// </summary>
     public bool MeasurePlans { get; set; }
 
+    /// <summary>
+    /// Lets another process of yours, such as a worker or a console app, show its profiles in this
+    /// app's panel: it sends them with this key, from this machine. Also set with
+    /// <c>EF_QUERY_PROFILER_RECEIVER_KEY</c>. Without a key the panel takes none.
+    /// </summary>
+    [MinLength(16, ErrorMessage = "ReceiverKey must be at least 16 characters.")]
+    public string? ReceiverKey { get; set; }
+
+    /// <summary>
+    /// Sends this process's profiles, with <see cref="ReceiverKey"/>, to the panel of an app on this
+    /// machine, as in <c>http://localhost:5080/_profiler</c>. Also set with
+    /// <c>EF_QUERY_PROFILER_SEND_TO</c>. A panel that is not there never holds up the work.
+    /// </summary>
+    [RegularExpression(@"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/[A-Za-z0-9._~-]+)*$",
+        ErrorMessage = "SendTo must be the panel of an app on this machine, as in http://localhost:5080/_profiler.")]
+    public string? SendTo { get; set; }
+
     internal TextWriter Output { get; set; } = Console.Out;
+
+    internal HttpMessageHandler? SendHandler { get; set; }
 }
 
 [OptionsValidator]
