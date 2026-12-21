@@ -24,9 +24,9 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
 
     private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
-    public void BeginCommand(Guid id, string sql, DbCommandMethod commandMethod, CommandSource source)
+    public void BeginCommand(Guid id, CommandText text, DbCommandMethod commandMethod, CommandSource source)
     {
-        var command = new RecordedCommand(sql, commandMethod, source, ElapsedMs);
+        var command = new RecordedCommand(text, commandMethod, source, ElapsedMs);
         lock (_lock)
         {
             if (_completed)
@@ -54,7 +54,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     {
         var durationMs = ElapsedMs;
         var (commands, unrecorded) = Close();
-        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", limits.SqlLength)).ToImmutableArray();
+        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}")).ToImmutableArray();
 
         var endpoint = context.GetEndpoint();
         var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText;

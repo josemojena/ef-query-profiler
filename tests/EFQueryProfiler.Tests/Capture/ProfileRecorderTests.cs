@@ -12,11 +12,11 @@ public sealed class ProfileRecorderTests
     {
         var recorder = Recorders.Create();
         var id = Guid.NewGuid();
-        recorder.BeginCommand(id, "SELECT 1", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+        recorder.Begin(id, "SELECT 1");
 
         var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
         recorder.UpdateCommand(id, command => command with { Outcome = QueryOutcome.Completed });
-        recorder.BeginCommand(Guid.NewGuid(), "SELECT 2", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+        recorder.Begin(Guid.NewGuid(), "SELECT 2");
 
         var query = Assert.Single(profile.Queries);
         Assert.Equal(QueryOutcome.Incomplete, query.Outcome);
@@ -29,25 +29,12 @@ public sealed class ProfileRecorderTests
         var recorder = Recorders.Create(new ProfileLimits { QueriesPerProfile = 3 });
 
         for (var i = 0; i < 5; i++)
-            recorder.BeginCommand(Guid.NewGuid(), $"SELECT {i}", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+            recorder.Begin(Guid.NewGuid(), $"SELECT {i}");
         var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
 
         Assert.Equal(["q_1", "q_2", "q_3"], profile.Queries.Select(q => q.Id));
         Assert.Equal(2, profile.Summary.UnrecordedQueries);
         Assert.Equal(WarningKind.Truncated, Assert.Single(profile.Warnings).Kind);
-    }
-
-    [Fact]
-    public void Long_sql_is_cut_but_keeps_the_fingerprint_of_the_whole_statement()
-    {
-        var recorder = Recorders.Create(new ProfileLimits { SqlLength = 20 });
-        var sql = "SELECT u.\"Id\" FROM \"Users\" AS u WHERE u.\"Id\" = @id";
-
-        recorder.BeginCommand(Guid.NewGuid(), sql, DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
-        var query = Assert.Single(recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed).Queries);
-
-        Assert.Equal(sql[..20] + "…", query.Sql);
-        Assert.Equal(SqlShape.Fingerprint(sql), query.Fingerprint);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class ProfileJsonTests
         var recorder = Recorders.Create(time: time);
         var id = Guid.NewGuid();
         time.Advance(TimeSpan.FromMilliseconds(1.5));
-        recorder.BeginCommand(id, "SELECT 1", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+        recorder.Begin(id, "SELECT 1");
         recorder.UpdateCommand(id, c => c with { Outcome = QueryOutcome.Completed, DurationMs = 0.4567 });
         time.Advance(TimeSpan.FromMilliseconds(2));
         var context = new DefaultHttpContext { Response = { StatusCode = 201 } };

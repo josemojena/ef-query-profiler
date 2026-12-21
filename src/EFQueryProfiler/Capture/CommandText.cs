@@ -1,0 +1,29 @@
+using System.Collections.Immutable;
+using EFQueryProfiler.Privacy;
+using EFQueryProfiler.Storage;
+
+namespace EFQueryProfiler.Capture;
+
+internal sealed record CommandText(string Sql, string Fingerprint, ImmutableArray<object?> Params, string? DuplicateKey)
+{
+    public static readonly CommandText Unavailable = new("[not shown]", "", [], null);
+
+    public static CommandText Capture(
+        string sql, string loggedSql, IReadOnlyList<CommandParameter> parameters, bool showValues, int maxSqlLength)
+    {
+        try
+        {
+            var shown = showValues ? loggedSql : SqlPrivacy.HideTextAndComments(loggedSql);
+            return new CommandText(
+                shown.Length > maxSqlLength ? shown[..maxSqlLength] + "…" : shown,
+                SqlShape.Fingerprint(sql),
+                showValues ? SqlPrivacy.ShowValues(sql, parameters) : [],
+                Privacy.DuplicateKey.Compute(sql, parameters));
+        }
+        catch (Exception)
+        {
+            // A half-sanitized copy could leak what the rest hides: keep only the metadata.
+            return Unavailable;
+        }
+    }
+}

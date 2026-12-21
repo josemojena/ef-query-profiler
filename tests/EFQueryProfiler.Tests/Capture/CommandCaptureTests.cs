@@ -59,7 +59,8 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
                     await Task.Delay(Random.Shared.Next(1, 10), ct);
                     await db.Users.TagWith($"request {id};").CountAsync(ct);
                 }
-            }));
+            }),
+            sensitiveDataLogging: true);
 
         await Task.WhenAll(Enumerable.Range(1, 20).Select(async id =>
         {
@@ -226,34 +227,42 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
     {
         var recorder = Recorders.Create();
         var profiles = new ProfileContext { Current = recorder };
-        var observer = new EfCoreCommandObserver(profiles, NullLogger<EfCoreCommandObserver>.Instance);
+        var observer = new EfCoreCommandObserver(profiles, new ProfileLimits(), NullLogger<EfCoreCommandObserver>.Instance);
         await using var db = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(postgres.ConnectionString).Options);
 
         observer.Start();
-        await db.Users.TagWith("before").CountAsync(Ct);
+        await db.Users.CountAsync(Ct);
         observer.Dispose();
-        await db.Users.TagWith("after").CountAsync(Ct);
+        await db.Posts.CountAsync(Ct);
 
         var profile = recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
-        Assert.Contains("before", Assert.Single(profile.Queries).Sql);
+        Assert.Contains("\"Users\"", Assert.Single(profile.Queries).Sql);
     }
 
     private static void MapCount(WebApplication web) =>
         web.MapGet("/count", (AppDbContext db, CancellationToken ct) => db.Users.CountAsync(ct));
 
-    private static async Task<Profile> GetProfileAsync(ProfiledApp app, string url)
+    internal static async Task<Profile> GetProfileAsync(ProfiledApp app, string url)
     {
         var response = await app.Client.GetAsync(url, Ct);
         var token = Assert.Single(response.Headers.GetValues(QueryProfilerMiddleware.TokenHeader));
         return await app.WaitForProfileAsync(token);
     }
 
+    internal Task<ProfiledApp> StartAppAsync(
+        Action<WebApplication> map, Action<IServiceCollection>? configure = null, bool sensitiveDataLogging = false) =>
+        StartAsync(Registration.Scoped, map, configure, sensitiveDataLogging);
+
     private Task<ProfiledApp> StartAsync(
-        Registration registration, Action<WebApplication> map, Action<IServiceCollection>? configure = null) =>
+        Registration registration,
+        Action<WebApplication> map,
+        Action<IServiceCollection>? configure = null,
+        bool sensitiveDataLogging = false) =>
         ProfiledApp.StartAsync(map, services: services =>
         {
-            Action<DbContextOptionsBuilder> options = db => db.UseNpgsql(postgres.ConnectionString);
+            Action<DbContextOptionsBuilder> options = db =>
+                db.UseNpgsql(postgres.ConnectionString).EnableSensitiveDataLogging(sensitiveDataLogging);
             _ = registration switch
             {
                 Registration.Scoped => services.AddDbContext<AppDbContext>(options),

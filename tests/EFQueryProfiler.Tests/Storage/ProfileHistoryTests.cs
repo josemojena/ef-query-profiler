@@ -38,7 +38,7 @@ public sealed class ProfileHistoryTests
     {
         var recorder = Recorders.Create();
         for (var i = 0; i < queries; i++)
-            recorder.BeginCommand(Guid.NewGuid(), "SELECT 1", DbCommandMethod.ExecuteReader, CommandSource.LinqQuery);
+            recorder.Begin(Guid.NewGuid(), "SELECT 1");
         return recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);
     }
 }

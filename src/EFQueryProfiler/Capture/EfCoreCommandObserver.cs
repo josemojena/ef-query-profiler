@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Data.Common;
 using System.Diagnostics;
+using EFQueryProfiler.Privacy;
 using EFQueryProfiler.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -8,7 +9,10 @@ using Microsoft.Extensions.Logging;
 
 namespace EFQueryProfiler.Capture;
 
-internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfCoreCommandObserver> logger)
+internal sealed class EfCoreCommandObserver(
+    ProfileContext profiles,
+    ProfileLimits limits,
+    ILogger<EfCoreCommandObserver> logger)
     : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
 {
     private static readonly FrozenSet<string> ObservedEvents = new[]
@@ -56,7 +60,7 @@ internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfC
         }
     }
 
-    private static void Record(ProfileRecorder recorder, string eventName, object? payload)
+    private void Record(ProfileRecorder recorder, string eventName, object? payload)
     {
         switch (payload)
         {
@@ -70,7 +74,7 @@ internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfC
                 End(e, QueryOutcome.Cancelled);
                 break;
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
-                recorder.BeginCommand(e.CommandId, e.LogCommandText, e.ExecuteMethod, e.CommandSource);
+                recorder.BeginCommand(e.CommandId, Capture(e), e.ExecuteMethod, e.CommandSource);
                 break;
             case DataReaderDisposingEventData e:
                 recorder.UpdateCommand(e.CommandId, command => command with { ReadMs = e.Duration.TotalMilliseconds });
@@ -85,6 +89,14 @@ internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfC
                 Error = error,
             });
     }
+
+    private CommandText Capture(CommandEventData e) =>
+        CommandText.Capture(
+            e.Command.CommandText,
+            e.LogCommandText,
+            [.. e.Command.Parameters.Cast<DbParameter>().Select(p => new CommandParameter(p.ParameterName, p.Value))],
+            e.LogParameterValues,
+            limits.SqlLength);
 
     public void OnCompleted()
     {

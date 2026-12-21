@@ -33,13 +33,14 @@ internal sealed record QueryRecord
 {
     public required string Id { get; init; }
     public required string Sql { get; init; }
-    public ImmutableArray<string> Params { get; init; } = [];
+    public ImmutableArray<object?> Params { get; init; } = [];
     public required string Fingerprint { get; init; }
     public required double StartMs { get; init; }
     public double? DurationMs { get; init; }
     public double? ReadMs { get; init; }
     public required QueryOutcome Outcome { get; init; }
     public RecordError? Error { get; init; }
+    [JsonIgnore] public string? DuplicateKey { get; init; }
     [JsonIgnore] public DbCommandMethod Method { get; init; }
     [JsonIgnore] public CommandSource Source { get; init; }
 }
