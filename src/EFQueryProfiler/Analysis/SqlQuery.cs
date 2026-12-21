@@ -27,6 +27,23 @@ internal enum OperandKind
     Other,
 }
 
+internal enum SqlClause
+{
+    Where,
+    Join,
+}
+
+/// <summary>How an index can use a condition: find equal values, read a range, match a pattern, or none of these.</summary>
+internal enum ConditionKind
+{
+    Equality,
+    Range,
+    Pattern,
+    Negation,
+    Null,
+    Other,
+}
+
 /// <param name="Text">The parameter's or array's bare name, or the literal as it appears.</param>
 /// <param name="Selected">For a subquery that selects one column, that column.</param>
 internal sealed record SqlOperand(OperandKind Kind, string Text = "", int Count = 0, bool HasNull = false, SqlColumn? Selected = null);
@@ -43,12 +60,29 @@ internal sealed record SqlCondition(
     string Operator,
     SqlOperand Value,
     bool Negated,
-    bool Alternative);
+    bool Alternative,
+    SqlClause Clause = SqlClause.Where)
+{
+    public ConditionKind Kind => Operator switch
+    {
+        "IS NULL" => Negated ? ConditionKind.Negation : ConditionKind.Null,
+        // A B-tree index finds the rows that are not NULL as a range.
+        "IS NOT NULL" => Negated ? ConditionKind.Null : ConditionKind.Range,
+        _ when Negated || Operator is "<>" or "!=" or "<> ALL" or "IS DISTINCT FROM" => ConditionKind.Negation,
+        "=" or "IN" or "= ANY" or "IS NOT DISTINCT FROM" => ConditionKind.Equality,
+        "<" or "<=" or ">" or ">=" or "BETWEEN" => ConditionKind.Range,
+        "LIKE" or "ILIKE" => ConditionKind.Pattern,
+        _ when Operator.StartsWith('~') => ConditionKind.Pattern,
+        _ => ConditionKind.Other,
+    };
+}
 
 /// <param name="Column">The column it sorts by, when the key is a plain column.</param>
 internal sealed record SqlOrderKey(SqlColumn? Column, string Expression, bool Descending = false);
 
 /// <summary>One SELECT, or the UPDATE or DELETE itself, at its own depth in the statement.</summary>
+/// <param name="Joins">The conditions of its JOIN … ON, apart from its WHERE's.</param>
+/// <param name="CountOnly">It selects one count(…) and nothing else.</param>
 internal sealed record SqlBlock(
     SqlQueryKind Kind,
     ImmutableArray<string> Tables,
@@ -56,7 +90,9 @@ internal sealed record SqlBlock(
     bool Filtered,
     ImmutableArray<SqlOrderKey> OrderBy,
     SqlOperand? Limit,
-    SqlOperand? Offset);
+    SqlOperand? Offset,
+    ImmutableArray<SqlCondition> Joins = default,
+    bool CountOnly = false);
 
 /// <summary>
 /// The parts of a statement the hints look at: for every query block its tables, its WHERE
@@ -69,6 +105,10 @@ internal sealed record SqlQuery(SqlQueryKind Kind, ImmutableArray<SqlBlock> Bloc
         ["FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "OFFSET", "RETURNING", "UNION", "INTERSECT", "EXCEPT", "WINDOW", "FOR", "SET", "VALUES"],
         StringComparer.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> JoinWords = new(
+        ["JOIN", "LEFT", "RIGHT", "INNER", "FULL", "CROSS", "NATURAL", "LATERAL"],
+        StringComparer.OrdinalIgnoreCase);
+
     private static readonly HashSet<string> NotAliases = new(
         ["WHERE", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "ON", "SET", "ORDER", "GROUP", "LIMIT", "OFFSET", "RETURNING", "USING", "LATERAL", "UNION", "HAVING", "WINDOW", "FOR", "VALUES", "AS"],
         StringComparer.OrdinalIgnoreCase);
@@ -79,7 +119,7 @@ internal sealed record SqlQuery(SqlQueryKind Kind, ImmutableArray<SqlBlock> Bloc
     {
         var t = SqlTokenizer.Tokenize(sql).Where(x => x.Kind is not (SqlTokenKind.Whitespace or SqlTokenKind.Comment)).ToList();
         if (t.Count == 0)
-            return new SqlQuery(SqlQueryKind.Other, [new SqlBlock(SqlQueryKind.Other, [], [], false, [], null, null)]);
+            return new SqlQuery(SqlQueryKind.Other, [new SqlBlock(SqlQueryKind.Other, [], [], false, [], null, null, [])]);
         var reader = new Reader(t);
         var kind = KindOf(t[0]);
         var blocks = new List<SqlBlock>();
@@ -87,7 +127,7 @@ internal sealed record SqlQuery(SqlQueryKind Kind, ImmutableArray<SqlBlock> Bloc
             if (Is(t[i], "SELECT") || (i == 0 && kind is SqlQueryKind.Update or SqlQueryKind.Delete))
                 blocks.Add(reader.Block(i, i == 0 ? kind : SqlQueryKind.Select));
         if (blocks.Count == 0 || kind is not SqlQueryKind.Select and not SqlQueryKind.Update and not SqlQueryKind.Delete)
-            blocks.Insert(0, new SqlBlock(kind, [], [], false, [], null, null));
+            blocks.Insert(0, new SqlBlock(kind, [], [], false, [], null, null, []));
         return new SqlQuery(kind, [.. blocks]);
     }
 
@@ -126,6 +166,7 @@ internal sealed record SqlQuery(SqlQueryKind Kind, ImmutableArray<SqlBlock> Bloc
             var order = Find("ORDER") is { } o && o + 1 < end && Is(t[o + 1], "BY")
                 ? OrderKeys(o + 2, ClauseEnd(o + 1), tables)
                 : [];
+            var from = Find("FROM");
             return new SqlBlock(
                 kind,
                 tables,
@@ -133,7 +174,33 @@ internal sealed record SqlQuery(SqlQueryKind Kind, ImmutableArray<SqlBlock> Bloc
                 where is not null,
                 order,
                 Find("LIMIT") is { } l ? Operand(l + 1, ClauseEnd(l), tables) : null,
-                Find("OFFSET") is { } f ? Operand(f + 1, ClauseEnd(f), tables) : null);
+                Find("OFFSET") is { } f ? Operand(f + 1, ClauseEnd(f), tables) : null,
+                from is { } fr ? Joins(fr + 1, ClauseEnd(fr), level, tables) : [],
+                kind == SqlQueryKind.Select && from is { } at && CountOnly(start + 1, at));
+        }
+
+        private ImmutableArray<SqlCondition> Joins(int start, int end, int level, ImmutableArray<string> tables)
+        {
+            var joins = new List<SqlCondition>();
+            for (var i = start; i < end; i++)
+            {
+                if (_depth[i] != level || !Is(t[i], "ON"))
+                    continue;
+                var stop = i + 1;
+                while (stop < end && !(_depth[stop] == level && (t[stop].Value == "," || (t[stop].Kind == SqlTokenKind.Word && JoinWords.Contains(t[stop].Value)))))
+                    stop++;
+                var read = new List<SqlCondition>();
+                ReadConditions(i + 1, stop, negated: false, alternative: false, tables, read);
+                joins.AddRange(read.Select(c => c with { Clause = SqlClause.Join }));
+                i = stop - 1;
+            }
+            return [.. joins];
+        }
+
+        private bool CountOnly(int start, int end)
+        {
+            var items = Parts(start, end, _depth[start], ",");
+            return items.Count == 1 && items[0].End - items[0].Start >= 3 && Is(t[items[0].Start], "COUNT") && t[items[0].Start + 1].Value == "(";
         }
 
         // The tables this block reads or writes itself, not those of the blocks inside it.

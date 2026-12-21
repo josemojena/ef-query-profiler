@@ -31,6 +31,7 @@ internal sealed record HintFix(string Kind, string Text, string? Code = null, st
 /// <summary>What a rule found in a query, in the shape the panel shows for any finding.</summary>
 /// <param name="About">"query": about this statement, as every static hint is.</param>
 /// <param name="Unchecked">The rule could not tell because a value was hidden; the message says what would show it.</param>
+/// <param name="Step">The plan step it is about, by its place among every step, parents first.</param>
 internal sealed record Finding(
     string Rule,
     Severity Severity,
@@ -40,7 +41,8 @@ internal sealed record Finding(
     string? Column = null,
     HintFix? Fix = null,
     string? Docs = null,
-    bool? Unchecked = null);
+    bool? Unchecked = null,
+    int? Step = null);
 
 /// <summary>What a rule's check returns; the analyzer adds the rule's id, severity and docs.</summary>
 internal sealed record Hint(string Message, string? Table = null, string? Column = null, HintFix? Fix = null, bool Unchecked = false);
@@ -189,7 +191,7 @@ internal static class HintAnalyzer
         }
     }
 
-    private static SqlQuery? Read(string sql)
+    public static SqlQuery? Read(string sql)
     {
         // Cut SQL could end before its WHERE or LIMIT and look unfiltered, and a hidden one has nothing to read.
         if (sql == CommandText.Unavailable.Sql || sql.EndsWith('…'))

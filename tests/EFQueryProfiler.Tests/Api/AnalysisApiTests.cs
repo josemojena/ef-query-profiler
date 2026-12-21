@@ -34,7 +34,10 @@ public sealed class AnalysisApiTests(PostgresFixture postgres)
         var scan = Steps(plan).Single(s => s.GetProperty("kind").GetString() == "read");
         Assert.Equal(("Users", "full"), (scan.GetProperty("relation").GetString(), scan.GetProperty("access").GetString()));
         Assert.Contains("~~ $1", scan.GetProperty("filter").GetString());
-        Assert.Equal("leading-wildcard", Assert.Single(analysis.GetProperty("findings").EnumerateArray()).GetProperty("rule").GetString());
+        // The SQL's own hint, and what the plan and the catalog add.
+        var rules = analysis.GetProperty("findings").EnumerateArray().Select(f => f.GetProperty("rule").GetString()).ToList();
+        Assert.Contains("leading-wildcard", rules);
+        Assert.Contains("sort-without-index", rules);
     }
 
     [Fact]
@@ -116,6 +119,71 @@ public sealed class AnalysisApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.Status);
         Assert.Equal("not_measurable", measured.GetProperty("noPlan").GetProperty("problem").GetString());
+    }
+
+    [Fact]
+    public async Task The_catalog_tells_the_rules_what_the_plan_alone_cannot_and_the_index_they_ask_for_changes_the_plan()
+    {
+        await using (var setup = new NpgsqlConnection(postgres.ConnectionString))
+        {
+            await setup.OpenAsync(Ct);
+            await using var create = new NpgsqlCommand("""
+                CREATE TABLE "AnalysisNotes" ("Id" int PRIMARY KEY, "Tag" text NOT NULL);
+                INSERT INTO "AnalysisNotes" SELECT n, 'tag' || n FROM generate_series(1, 5000) n;
+                ANALYZE "AnalysisNotes";
+                """, setup);
+            await create.ExecuteNonQueryAsync(Ct);
+        }
+        await using var app = await ProfiledApp.StartAsync(
+            web => web.MapGet("/notes", (AppDbContext db, string tag, CancellationToken ct) =>
+                db.Database.SqlQuery<int>($"SELECT n.\"Id\" AS \"Value\" FROM \"AnalysisNotes\" AS n WHERE n.\"Tag\" = {tag}").ToListAsync(ct)),
+            services: services => services.AddDbContext<AppDbContext>(db => db.UseNpgsql(postgres.ConnectionString)));
+        var (token, queries) = await RunAsync(app, "/notes?tag=tag7");
+
+        var before = (await AnalyzeAsync(app, token, queries[0])).Analysis;
+        var missing = before.GetProperty("findings").EnumerateArray().Single(f => f.GetProperty("rule").GetString() == "full-scan-missing-index");
+        var sql = missing.GetProperty("fix").GetProperty("sql").GetString()!;
+        await using (var setup = new NpgsqlConnection(postgres.ConnectionString))
+        {
+            await setup.OpenAsync(Ct);
+            await using var index = new NpgsqlCommand(sql + """ ANALYZE "AnalysisNotes";""", setup);
+            await index.ExecuteNonQueryAsync(Ct);
+        }
+        var after = (await AnalyzeAsync(app, token, queries[0])).Analysis;
+
+        var table = Assert.Single(before.GetProperty("tables").EnumerateArray());
+        Assert.Equal(("AnalysisNotes", 5000, true), (table.GetProperty("name").GetString(), table.GetProperty("rows").GetInt32(), table.GetProperty("analyzed").GetBoolean()));
+        Assert.Equal("Reads every row of \"AnalysisNotes\" to find the ones it wants: no index has \"Tag\".", missing.GetProperty("message").GetString());
+        Assert.Equal("full", Steps(before.GetProperty("plan")).ElementAt(missing.GetProperty("step").GetInt32()).GetProperty("access").GetString());
+        Assert.Equal("CREATE INDEX \"IX_AnalysisNotes_Tag\" ON \"public\".\"AnalysisNotes\" (\"Tag\");", sql);
+        Assert.Contains(Steps(after.GetProperty("plan")), s => s.TryGetProperty("index", out var used) && used.GetString() == "IX_AnalysisNotes_Tag");
+        Assert.DoesNotContain(after.GetProperty("findings").EnumerateArray(), f => f.GetProperty("rule").GetString() == "full-scan-missing-index");
+    }
+
+    [Fact]
+    public async Task A_query_on_a_view_is_judged_by_the_table_the_plan_reads()
+    {
+        await using (var setup = new NpgsqlConnection(postgres.ConnectionString))
+        {
+            await setup.OpenAsync(Ct);
+            await using var create = new NpgsqlCommand("""
+                CREATE TABLE "AnalysisArchive" ("Id" int PRIMARY KEY, "Tag" text NOT NULL) WITH (autovacuum_enabled = false);
+                INSERT INTO "AnalysisArchive" SELECT n, 'tag' || n FROM generate_series(1, 3000) n;
+                CREATE VIEW "AnalysisArchiveView" AS SELECT "Id", "Tag" FROM "AnalysisArchive";
+                """, setup);
+            await create.ExecuteNonQueryAsync(Ct);
+        }
+        await using var app = await ProfiledApp.StartAsync(
+            web => web.MapGet("/archive", (AppDbContext db, string tag, CancellationToken ct) =>
+                db.Database.SqlQuery<int>($"SELECT a.\"Id\" AS \"Value\" FROM \"AnalysisArchiveView\" AS a WHERE a.\"Tag\" = {tag}").ToListAsync(ct)),
+            services: services => services.AddDbContext<AppDbContext>(db => db.UseNpgsql(postgres.ConnectionString)));
+        var (token, queries) = await RunAsync(app, "/archive?tag=tag7");
+
+        var analysis = (await AnalyzeAsync(app, token, queries[0])).Analysis;
+
+        // The SQL names only the view: the table comes from the plan, and the catalog says it was never analyzed.
+        Assert.Equal("AnalysisArchive", Assert.Single(analysis.GetProperty("tables").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Contains(analysis.GetProperty("findings").EnumerateArray(), f => f.GetProperty("rule").GetString() == "never-analyzed" && f.GetProperty("table").GetString() == "AnalysisArchive");
     }
 
     private static Task<ProfiledApp> StartAsync(Action<IServiceCollection> services) =>

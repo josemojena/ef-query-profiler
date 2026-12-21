@@ -10,7 +10,7 @@ namespace EFQueryProfiler.Analysis;
 
 /// <summary>A query's plan and findings, in the shape the panel shows.</summary>
 /// <param name="Tables">The tables it reads, from the database's catalog.</param>
-internal sealed record QueryAnalysis(string Engine, string Version, Plan? Plan, NoPlan? NoPlan, ImmutableArray<object> Tables, ImmutableArray<Finding> Findings);
+internal sealed record QueryAnalysis(string Engine, string Version, Plan? Plan, NoPlan? NoPlan, ImmutableArray<CatalogTable> Tables, ImmutableArray<Finding> Findings);
 
 /// <summary>Why the database could not be asked, with the HTTP status that says it.</summary>
 internal sealed record Refusal(string Error, string? Message, int Status);
@@ -47,15 +47,18 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
                 return new Refusal("no_database", $"No {contextType.Name} could be made to reach its database.", 409);
             await connection.OpenAsync(timeout.Token);
             var version = await VersionAsync(connection, contextType, timeout.Token);
-            var findings = HintAnalyzer.Of(query);
-            if (measure)
-                return Answer(version, null, new NoPlan(NoPlanProblem.NotMeasurable, "Measuring runs the query, and it is off: Explain plan estimates without running it."), findings);
-            var choice = ExplainStatement.Build(query, version);
-            if (choice.Request is not { } request)
-                return Answer(version, null, choice.NoPlan, findings);
-            var json = await ExplainAsync(connection, request, timeout.Token);
-            var plan = new Plan("postgres", Text(version), false, request.Generic, request.Approximate, null, PostgresPlan.Read(json), json.Trim());
-            return Answer(version, plan, null, findings);
+            var sql = HintAnalyzer.Read(query.Sql);
+            var choice = measure
+                ? new NoPlan(NoPlanProblem.NotMeasurable, "Measuring runs the query, and it is off: Explain plan estimates without running it.")
+                : ExplainStatement.Build(query, version);
+            var (plan, tables) = await InspectAsync(connection, choice.Request, version, sql, timeout.Token);
+            ImmutableArray<Finding> findings = sql is null
+                ? []
+                : [
+                    .. HintAnalyzer.Of(query, sql, HintRules.All),
+                    .. PlanRules.Findings(new PlanContext(new HintContext(query, sql), plan, tables, version, PlanContext.PreparesStatements(connection.ConnectionString))),
+                ];
+            return new QueryAnalysis("postgres", Text(version), plan, plan is null ? choice.NoPlan : null, tables, [.. findings.OrderBy(f => f.Severity)]);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -66,9 +69,6 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
             return new Refusal("database_error", exception.Message, 422);
         }
     }
-
-    private static QueryAnalysis Answer(Version version, Plan? plan, NoPlan? noPlan, ImmutableArray<Finding> findings) =>
-        new("postgres", Text(version), plan, noPlan, [], findings);
 
     // A new connection with the same settings: the app's own may be open, pooled or mid-transaction.
     private static DbConnection? Connection(IServiceProvider services, Type contextType)
@@ -105,9 +105,11 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
         return _versions[contextType] = version;
     }
 
-    // A generic plan comes from a prepared statement, not from EXPLAIN (GENERIC_PLAN): Npgsql binds
-    // every $n, and PostgreSQL folds bound values into the plan, so LIKE NULL plans as no rows at all.
-    private static async Task<string> ExplainAsync(DbConnection connection, ExplainRequest request, CancellationToken cancellationToken)
+    // The plan, then the catalog of the tables the SQL names and the plan reads, in one read-only
+    // transaction. A generic plan comes from a prepared statement, not from EXPLAIN (GENERIC_PLAN):
+    // Npgsql binds every $n, and PostgreSQL folds bound values into the plan, so LIKE NULL plans as no rows at all.
+    private static async Task<(Plan? Plan, ImmutableArray<CatalogTable> Tables)> InspectAsync(
+        DbConnection connection, ExplainRequest? request, Version version, SqlQuery? sql, CancellationToken cancellationToken)
     {
         var name = $"ef_query_profiler_{Guid.NewGuid():N}";
         var prepared = false;
@@ -117,23 +119,43 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
             await RunAsync(
                 connection, transaction,
                 "SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '1s'"
-                + (request.Generic ? "; SET LOCAL plan_cache_mode = force_generic_plan" : ""),
+                + (request?.Generic == true ? "; SET LOCAL plan_cache_mode = force_generic_plan" : ""),
                 cancellationToken);
-            string explain;
-            if (request.Generic)
+            Plan? plan = null;
+            if (request is not null)
             {
-                await RunAsync(connection, transaction, $"PREPARE {name} AS {request.Sql}", cancellationToken);
-                prepared = true;
-                explain = $"EXPLAIN (FORMAT JSON) EXECUTE {name}({string.Join(", ", Enumerable.Repeat("NULL", request.Unbound))})";
+                string explain;
+                if (request.Generic)
+                {
+                    await RunAsync(connection, transaction, $"PREPARE {name} AS {request.Sql}", cancellationToken);
+                    prepared = true;
+                    explain = $"EXPLAIN (FORMAT JSON) EXECUTE {name}({string.Join(", ", Enumerable.Repeat("NULL", request.Unbound))})";
+                }
+                else
+                    explain = $"EXPLAIN (FORMAT JSON) {request.Sql}";
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = explain;
+                var json = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) ?? "[]";
+                plan = new Plan("postgres", Text(version), false, request.Generic, request.Approximate, null, PostgresPlan.Read(json), json.Trim());
             }
-            else
-                explain = $"EXPLAIN (FORMAT JSON) {request.Sql}";
-            await using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = explain;
-            var json = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) ?? "[]";
+            IEnumerable<string> names =
+            [
+                .. sql?.Blocks.SelectMany(b => b.Tables) ?? [],
+                .. plan?.Steps.SelectMany(s => s.All()).Select(s => s.Relation).OfType<string>() ?? [],
+            ];
+            ImmutableArray<CatalogTable> tables;
+            // A catalog the connection may not read still leaves the plan and the SQL to look at.
+            try
+            {
+                tables = await PostgresCatalog.ReadAsync(connection, transaction, names, cancellationToken);
+            }
+            catch (DbException)
+            {
+                tables = [];
+            }
             await transaction.RollbackAsync(cancellationToken);
-            return json;
+            return (plan, tables);
         }
         finally
         {

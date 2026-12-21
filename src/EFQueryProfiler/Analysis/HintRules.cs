@@ -23,6 +23,9 @@ internal static class HintRules
     // Casts that keep a text column's B-tree index usable: they change the type's name, not the order.
     private static readonly HashSet<string> HarmlessCasts = ["::text", "::varchar", "::bpchar", "::citext"];
 
+    /// <summary>An index on the column serves a condition that wraps it this way: not at all, or in a cast that only relabels text.</summary>
+    public static bool Usable(string? wrapper) => wrapper is null || HarmlessCasts.Contains(wrapper);
+
     public static readonly ImmutableArray<IQueryRule> All =
     [
         new QueryRule(
@@ -320,7 +323,7 @@ internal static class HintRules
     {
         foreach (var x in Conditions(c))
         {
-            if (x.Wrapper is not { } wrapper || HarmlessCasts.Contains(wrapper))
+            if (Usable(x.Wrapper) || x.Wrapper is not { } wrapper)
                 continue;
             var named = wrapper.StartsWith("::", StringComparison.Ordinal) ? $"The cast {wrapper}" : $"{wrapper}()";
             yield return new Hint(

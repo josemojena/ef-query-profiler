@@ -14,33 +14,44 @@ public sealed class RuleInventoryTests
     [Fact]
     public void Every_static_rule_is_in_the_catalog_with_the_engine_the_inventory_gives()
     {
-        var listed = Rows.Where(r => r.Stage == "15").ToDictionary(r => r.Rule, r => r.Here);
-        var catalog = HintRules.All.ToDictionary(r => r.Id, r => r.Applies);
+        var listed = Rows.Where(r => r.Stage == "15").Select(r => (r.Rule, r.Here)).Order();
+        var catalog = HintRules.All.Select(r => (r.Id, r.Applies)).Order();
 
-        Assert.Equal(catalog.OrderBy(p => p.Key), listed.OrderBy(p => p.Key));
+        Assert.Equal(catalog, listed);
     }
 
     [Fact]
-    public void Every_static_rule_names_a_positive_and_a_negative_test_that_exist()
+    public void Every_rule_that_asks_the_database_is_in_the_catalog_with_the_engine_the_inventory_gives()
     {
-        var tests = typeof(HintRulesTests).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+        var listed = Rows.Where(r => r.Stage == "16").Select(r => (r.Rule, r.Here)).Order();
+        var catalog = PlanRules.All.Select(r => (r.Id, r.Applies)).Order();
+
+        Assert.Equal(catalog, listed);
+    }
+
+    [Theory]
+    [InlineData("15", typeof(HintRulesTests))]
+    [InlineData("16", typeof(PlanRulesTests))]
+    public void Every_rule_names_a_positive_and_a_negative_test_that_exist(string stage, Type tests)
+    {
+        var names = tests.GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Where(m => m.GetCustomAttributes<FactAttribute>().Any())
             .Select(m => m.Name)
             .ToHashSet();
 
-        Assert.All(Rows.Where(r => r.Stage == "15"), row =>
+        Assert.All(Rows.Where(r => r.Stage == stage), row =>
         {
-            Assert.Contains(row.Positive, tests);
-            Assert.Contains(row.Negative, tests);
+            Assert.Contains(row.Positive, names);
+            Assert.Contains(row.Negative, names);
         });
     }
 
     [Fact]
     public void Every_rule_left_for_later_says_why_and_when()
     {
-        Assert.All(Rows.Where(r => r.Stage != "15"), row =>
+        Assert.All(Rows.Where(r => r.Stage is not ("15" or "16")), row =>
         {
-            Assert.Contains(row.Stage, (string[])["16", "17", "20"]);
+            Assert.Contains(row.Stage, (string[])["17", "20"]);
             Assert.Equal(("—", "—", "—"), (row.Here, row.Positive, row.Negative));
             Assert.NotEmpty(row.Notes);
         });

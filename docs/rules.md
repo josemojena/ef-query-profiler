@@ -6,7 +6,7 @@ Every rule of the Node query-profiler that applies to PostgreSQL, its common rul
 - **16, estimated plan.** It needs `EXPLAIN` or the database's catalog: indexes, statistics, collations, operator classes and row counts.
 - **17, measured plan.** It needs `EXPLAIN ANALYZE`, which runs the statement.
 
-The rules for MySQL, MariaDB and SQLite wait until those providers are supported (stage 20). Two common rules, `buried-column` and `buried-join`, are listed for MySQL, MariaDB and SQLite in common.ts, and PostgreSQL has its own versions of them. `tests/EFQueryProfiler.Tests/Analysis/RuleInventoryTests.cs` reads this table. It checks that every static rule is in `HintRules.All` with the same engine, and that the tests it names exist.
+The rules for MySQL, MariaDB and SQLite wait until those providers are supported (stage 20). Two common rules, `buried-column` and `buried-join`, are listed for MySQL, MariaDB and SQLite in common.ts, and PostgreSQL has its own versions of them. `tests/EFQueryProfiler.Tests/Analysis/RuleInventoryTests.cs` reads this table. It checks that every rule of stage 15 is in `HintRules.All`, and every rule of stage 16 in `PlanRules.All`, with the same engine, and that the tests it names exist. The fixes of stage 16 give the SQL; the EF Core `HasIndex` comes in stage 16c.
 
 Engine: `*` is any database. `postgres@<18` and `postgres@18` are versions of PostgreSQL.
 
@@ -26,17 +26,17 @@ Engine: `*` is any database. `postgres@<18` and `postgres@18` are versions of Po
 | `paging-without-order` | `*` | `*` | 15 | `Paging_without_order_asks_for_the_key` | `An_ordered_page_or_a_first_row_needs_no_order` | An `OFFSET` with a hidden value counts as paging: EF Core sends one only for `Skip`. |
 | `many-rows` | `*` | `*` | 15 | `Many_rows_without_a_limit_are_noted_and_unknown_rows_are_not_checked` | `Many_rows_without_a_limit_are_noted_and_unknown_rows_are_not_checked` | Needs the rows read to the end (stage 12c); otherwise not checked. |
 | `unstable-order` | `*` | `*` | 15 | `An_order_rows_can_tie_on_asks_for_the_key_last` | `A_unique_order_or_one_completed_by_the_filter_is_stable` | Uniqueness comes from the EF Core model: the keys, and unique indexes without a filter on columns that cannot be NULL. Columns fixed with `=` count; Node read the catalog. |
-| `full-scan-missing-index` | `*` | — | 16 | — | — | Needs the plan's full read and the table's indexes. |
-| `full-scan-small-table` | `*` | — | 16 | — | — | Needs the plan and the table's row count. |
-| `full-scan-index-skipped` | `postgres mysql mariadb` | — | 16 | — | — | Needs the plan and an index that serves the condition. |
-| `full-scan-index-skipped-small` | `postgres mysql mariadb` | — | 16 | — | — | Needs the plan and the table's row count. |
-| `join-without-index` | `*` | — | 16 | — | — | Needs the plan's join and the inner table's indexes. |
-| `write-scan` | `*` | — | 16 | — | — | Needs the plan of the write. |
-| `full-index-scan` | `*` | — | 16 | — | — | Needs the plan and the index's columns. |
-| `sort-without-index` | `*` | — | 16 | — | — | Needs the plan's sort and the indexes. |
-| `redundant-index` | `*` | — | 16 | — | — | Needs the table's indexes. |
-| `duplicate-index` | `*` | — | 16 | — | — | Needs the table's indexes. |
-| `full-scan-broad-filter` | `*` | — | 16 | — | — | Needs the plan's estimate of matching rows. |
+| `full-scan-missing-index` | `*` | `*` | 16 | `A_full_read_without_an_index_is_a_problem_on_a_big_table_and_a_note_on_a_small_one` | `A_full_read_without_an_index_is_a_problem_on_a_big_table_and_a_note_on_a_small_one` | 1,000 rows or more, by the catalog's estimate. The index it asks for lists the equality columns, then the sort, then one range. |
+| `full-scan-small-table` | `*` | `*` | 16 | `A_full_read_without_an_index_is_a_problem_on_a_big_table_and_a_note_on_a_small_one` | `A_full_read_without_an_index_is_a_problem_on_a_big_table_and_a_note_on_a_small_one` | Under 1,000 rows. |
+| `full-scan-index-skipped` | `postgres mysql mariadb` | `postgres` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | Not when the table has no statistics, stale ones, or most rows match: other rules say why. |
+| `full-scan-index-skipped-small` | `postgres mysql mariadb` | `postgres` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | Unlike Node, not when most rows match: a read of most of a table never moves to the index as it grows. |
+| `join-without-index` | `*` | `*` | 16 | `The_inner_side_of_a_nested_loop_without_an_index_is_read_again_for_every_row` | `The_inner_side_of_a_nested_loop_without_an_index_is_read_again_for_every_row` | Only the inner side of a nested loop. Under a Hash or a Materialize the table is read once. |
+| `write-scan` | `*` | `*` | 16 | `A_write_that_reads_every_row_to_find_its_rows_is_a_problem` | `A_write_that_reads_every_row_to_find_its_rows_is_a_problem` | An UPDATE or DELETE, such as ExecuteUpdate, ExecuteDelete or SaveChanges by a column without an index. |
+| `full-index-scan` | `*` | `*` | 16 | `Reading_a_whole_index_to_filter_is_noted_unless_a_limit_stops_it` | `Reading_a_whole_index_to_filter_is_noted_unless_a_limit_stops_it` | Not under a LIMIT: reading in the index's order until it is cheap. |
+| `sort-without-index` | `*` | `*` | 16 | `Sorting_every_row_for_the_first_few_asks_for_an_index_in_that_order` | `Sorting_every_row_for_the_first_few_asks_for_an_index_in_that_order` | Only with a LIMIT, when every ORDER BY key is a column of one table. |
+| `redundant-index` | `*` | `*` | 16 | `An_index_that_begins_another_or_repeats_it_is_one_more_to_update` | `Indexes_in_another_order_or_unique_ones_are_neither_duplicate_nor_redundant` | Key parts compared as PostgreSQL writes them, with direction, collation and operator class. A unique index is never one to drop: it enforces something. |
+| `duplicate-index` | `*` | `*` | 16 | `An_index_that_begins_another_or_repeats_it_is_one_more_to_update` | `Indexes_in_another_order_or_unique_ones_are_neither_duplicate_nor_redundant` | The one to drop is the plain one, or the later name of two plain ones. |
+| `full-scan-broad-filter` | `*` | `*` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | A fifth of the table or more, by the plan's estimate. |
 | `many-loops` | `*` | — | 17 | — | — | Needs the loops of a measured plan. |
 | `rows-thrown-away` | `*` | — | 17 | — | — | Needs the rows a measured plan removed. |
 | `misestimated-rows` | `*` | — | 17 | — | — | Needs estimated and actual rows. |
@@ -53,23 +53,23 @@ Engine: `*` is any database. `postgres@<18` and `postgres@18` are versions of Po
 | `short-pattern` | `postgres` | `postgres` | 15 | `A_pattern_without_three_characters_in_a_row_is_short` | `A_long_enough_fixed_or_hidden_pattern_is_not_short` | Needs the pattern's value: `Contains("a")` sends `%a%`. |
 | `not-equal` | `postgres` | `postgres` | 15 | `A_lone_negation_does_not_narrow_the_read` | `A_negation_beside_a_narrowing_condition_or_a_subquery_is_not_flagged` | Only when no other condition narrows the read; Node flagged every negation. |
 | `not-in-null` | `postgres` | `*` | 15 | `Not_in_with_a_null_is_a_problem_and_in_with_one_is_not` | `Not_in_with_a_null_is_a_problem_and_in_with_one_is_not` | Standard SQL, so for any database. Raw SQL only: EF Core guards a list with `array_position`. |
-| `never-analyzed` | `postgres` | — | 16 | — | — | Needs the table's statistics. |
-| `full-scan-unanalyzed` | `postgres` | — | 16 | — | — | Needs the plan and the table's statistics. |
-| `stale-statistics-scan` | `postgres` | — | 16 | — | — | Needs the plan and the rows changed since the last `ANALYZE`. |
-| `buried-column` | `postgres@<18` | — | 16 | — | — | Needs the plan and the index's column order. |
-| `buried-column` | `postgres@18` | — | 16 | — | — | Needs the server's version and the column's distinct values. |
-| `buried-join` | `postgres` | — | 16 | — | — | Needs the plan's join and the index's column order. |
-| `planned-without-values` | `postgres` | — | 16 | — | — | Needs a plan made without the parameters' values. |
-| `prefix-needs-pattern-ops` | `postgres` | — | 16 | — | — | Needs the column's collation and its indexes. |
-| `full-scan-needs-pattern-ops` | `postgres` | — | 16 | — | — | Needs the plan, the collation and the indexes. |
-| `full-scan-pattern-ops-index` | `postgres` | — | 16 | — | — | Needs the index's operator class. |
-| `full-scan-collation-index` | `postgres` | — | 16 | — | — | Needs the index's collation. |
-| `sort-pattern-ops-index` | `postgres` | — | 16 | — | — | Needs the plan's sort and the index's operator class. |
-| `sort-collation-index` | `postgres` | — | 16 | — | — | Needs the plan's sort and the index's collation. |
-| `partial-index-parameter` | `postgres` | — | 16 | — | — | Needs the table's partial indexes. |
-| `count-every-row` | `postgres` | — | 16 | — | — | A `count(*)` without `WHERE` is in the SQL, but whether the table is big is in the catalog. |
-| `foreign-key-without-index` | `postgres` | — | 16 | — | — | Needs the table's foreign keys and indexes. |
-| `invalid-index` | `postgres` | — | 16 | — | — | Needs the index's state. |
+| `never-analyzed` | `postgres` | `postgres` | 16 | `A_table_without_statistics_says_so_once_it_is_known_to_the_catalog` | `A_table_without_statistics_says_so_once_it_is_known_to_the_catalog` | No ANALYZE, no autoanalyze and nothing in pg_stats. Common on a development database: autovacuum analyzes a table only after 50 rows changed. |
+| `full-scan-unanalyzed` | `postgres` | `postgres` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | — |
+| `stale-statistics-scan` | `postgres` | `postgres` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | Rows changed since the last ANALYZE reach autovacuum's threshold: autovacuum_analyze_threshold + autovacuum_analyze_scale_factor × rows. |
+| `buried-column` | `postgres@<18` | `postgres@<18` | 16 | `A_column_second_in_an_index_is_said_by_what_the_server_s_version_can_do` | `A_column_second_in_an_index_is_said_by_what_the_server_s_version_can_do` | The server's version comes from SHOW server_version. |
+| `buried-column` | `postgres@18` | `postgres@18` | 16 | `A_column_second_in_an_index_is_said_by_what_the_server_s_version_can_do` | `A_column_second_in_an_index_is_said_by_what_the_server_s_version_can_do` | PostgreSQL 18 can skip through the leading column. |
+| `buried-join` | `postgres` | `postgres` | 16 | `An_index_that_has_the_join_column_second_cannot_look_it_up` | `An_index_that_has_the_join_column_second_cannot_look_it_up` | — |
+| `planned-without-values` | `postgres` | `postgres` | 16 | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | `A_full_read_despite_an_index_is_explained_by_what_the_planner_knew` | A generic plan: PostgreSQL's own for any value, from PREPARE with plan_cache_mode = force_generic_plan. |
+| `prefix-needs-pattern-ops` | `postgres` | `postgres` | 16 | `A_fixed_start_on_a_column_that_sorts_by_language_needs_a_pattern_index` | `A_fixed_start_on_a_column_that_sorts_by_language_needs_a_pattern_index` | Needs the pattern: a literal, or the value with EnableSensitiveDataLogging(). StartsWith sends LIKE 'abc%'. |
+| `full-scan-needs-pattern-ops` | `postgres` | `postgres` | 16 | `A_fixed_start_on_a_column_that_sorts_by_language_needs_a_pattern_index` | `A_fixed_start_on_a_column_that_sorts_by_language_needs_a_pattern_index` | A column of type varchar or char gets varchar_pattern_ops or bpchar_pattern_ops. |
+| `full-scan-pattern-ops-index` | `postgres` | `postgres` | 16 | `A_pattern_index_serves_equality_and_like_but_not_a_range` | `A_pattern_index_serves_equality_and_like_but_not_a_range` | — |
+| `full-scan-collation-index` | `postgres` | `postgres` | 16 | `An_index_in_another_collation_than_the_column_s_does_not_serve_equality` | `An_index_in_another_collation_than_the_column_s_does_not_serve_equality` | — |
+| `sort-pattern-ops-index` | `postgres` | `postgres` | 16 | `An_index_that_holds_the_column_otherwise_cannot_give_the_rows_in_order` | `An_index_that_holds_the_column_otherwise_cannot_give_the_rows_in_order` | — |
+| `sort-collation-index` | `postgres` | `postgres` | 16 | `An_index_that_holds_the_column_otherwise_cannot_give_the_rows_in_order` | `An_index_that_holds_the_column_otherwise_cannot_give_the_rows_in_order` | — |
+| `partial-index-parameter` | `postgres` | `postgres` | 16 | `A_partial_index_on_a_parameter_matters_only_when_the_connection_prepares_statements` | `A_partial_index_on_a_parameter_matters_only_when_the_connection_prepares_statements` | Only when the connection string sets Max Auto Prepare. Npgsql does not prepare by default, so PostgreSQL plans each run with its values and the partial index applies. Node always said it: Prisma prepares. |
+| `count-every-row` | `postgres` | `postgres` | 16 | `Counting_every_row_of_a_big_table_is_noted_and_a_filtered_or_small_count_is_not` | `Counting_every_row_of_a_big_table_is_noted_and_a_filtered_or_small_count_is_not` | Count() and LongCount() without Where, on 1,000 rows or more. |
+| `foreign-key-without-index` | `postgres` | `postgres` | 16 | `A_foreign_key_without_an_index_is_noted_about_its_table` | `A_foreign_key_without_an_index_is_noted_about_its_table` | EF Core creates an index for each foreign key by convention: this finds the ones a hand-written migration or another tool left out. About the table, whatever the query. |
+| `invalid-index` | `postgres` | `postgres` | 16 | `An_invalid_index_is_a_problem_to_build_again_and_a_valid_one_is_not` | `An_invalid_index_is_a_problem_to_build_again_and_a_valid_one_is_not` | What a failed CREATE INDEX CONCURRENTLY leaves. |
 | `misestimated-unanalyzed` | `postgres` | — | 17 | — | — | Needs estimated and actual rows. |
 | `stale-statistics` | `postgres` | — | 17 | — | — | Needs estimated and actual rows, and the table's statistics. |
 | `correlated-columns` | `postgres` | — | 17 | — | — | Needs estimated and actual rows, and extended statistics. |

@@ -202,4 +202,47 @@ public sealed class SqlQueryTests
         Assert.Equal(new SqlColumn("Order", "Offset"), Assert.Single(block.OrderBy).Column);
         Assert.Null(block.Offset);
     }
+
+    [Fact]
+    public void A_join_s_conditions_are_read_apart_from_the_where()
+    {
+        var block = SqlQuery.Parse("""
+            SELECT u."Name", p."Title"
+            FROM "Users" AS u
+            INNER JOIN "Posts" AS p ON u."Id" = p."AuthorId" AND p."Score" > 3
+            LEFT JOIN "Tags" AS t ON t."PostId" = p."Id"
+            WHERE u."Email" = @email
+            """).Main;
+
+        Assert.Equal([new SqlColumn("Users", "Email")], block.Conditions.Select(c => c.Column));
+        Assert.Equal(
+            [("Users", "Id", "Posts"), ("Posts", "Score", null), ("Tags", "PostId", "Posts")],
+            block.Joins.Select(c => (c.Column.Table, c.Column.Name, c.Value.Selected?.Table)));
+        Assert.All(block.Joins, c => Assert.Equal(SqlClause.Join, c.Clause));
+    }
+
+    [Theory]
+    [InlineData("""SELECT count(*)::int FROM "Users" AS u""", true)]
+    [InlineData("""SELECT COUNT(*) FROM "Users" AS u WHERE u."Score" > 1""", true)]
+    [InlineData("""SELECT count(*)::int, max(u."Score") FROM "Users" AS u""", false)]
+    [InlineData("""SELECT u."Id" FROM "Users" AS u""", false)]
+    public void A_select_of_one_count_and_nothing_else_is_count_only(string sql, bool countOnly) =>
+        Assert.Equal(countOnly, SqlQuery.Parse(sql).Main.CountOnly);
+
+    [Theory]
+    [InlineData("""u."Id" = @id""", nameof(ConditionKind.Equality))]
+    [InlineData("""u."Id" = ANY (@ids)""", nameof(ConditionKind.Equality))]
+    [InlineData("""u."Id" IN (1, 2)""", nameof(ConditionKind.Equality))]
+    [InlineData("""u."Id" > 3""", nameof(ConditionKind.Range))]
+    [InlineData("""u."Id" BETWEEN 1 AND 3""", nameof(ConditionKind.Range))]
+    [InlineData("""u."Name" IS NOT NULL""", nameof(ConditionKind.Range))]
+    [InlineData("""u."Name" IS NULL""", nameof(ConditionKind.Null))]
+    [InlineData("""u."Name" LIKE @p""", nameof(ConditionKind.Pattern))]
+    [InlineData("""u."Name" ILIKE @p""", nameof(ConditionKind.Pattern))]
+    [InlineData("""u."Name" NOT LIKE @p""", nameof(ConditionKind.Negation))]
+    [InlineData("""u."Id" <> 3""", nameof(ConditionKind.Negation))]
+    [InlineData("""u."Id" NOT IN (1, 2)""", nameof(ConditionKind.Negation))]
+    [InlineData("""NOT (u."Name" IS NULL)""", nameof(ConditionKind.Negation))]
+    public void Each_condition_says_how_an_index_can_use_it(string condition, string kind) =>
+        Assert.Equal(Enum.Parse<ConditionKind>(kind), Assert.Single(SqlQuery.Parse($"""SELECT u."Id" FROM "Users" AS u WHERE {condition}""").Main.Conditions).Kind);
 }
