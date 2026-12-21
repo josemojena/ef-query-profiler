@@ -29,7 +29,7 @@ internal static class TerminalFormat
         var shown = rows.Take(ShownWarnings).ToList();
         var width = shown.Select(row => row.What.Length).DefaultIfEmpty(0).Max();
 
-        var lines = shown.Select(row => $"{row.Name,-9}  {row.What.PadRight(width)}".TrimEnd()).ToList();
+        var lines = shown.Select(row => $"{row.Name,-9}  {row.What.PadRight(width)}  {row.Where}".TrimEnd()).ToList();
         if (rows.Count > ShownWarnings)
             lines.Add($"and {Count(rows.Count - ShownWarnings, "more warning")}");
         if (profile.Summary.UnrecordedQueries is { } unrecorded)
@@ -38,7 +38,7 @@ internal static class TerminalFormat
         return lines;
     }
 
-    private static (string Name, string What) Describe(Profile profile, Warning warning)
+    private static (string Name, string What, string Where) Describe(Profile profile, Warning warning)
     {
         var query = profile.Queries.FirstOrDefault(q => q.Id == warning.QueryIds.FirstOrDefault());
         var subject = (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
@@ -51,7 +51,8 @@ internal static class TerminalFormat
             WarningKind.Duplicate => "duplicate",
             _ => "slow",
         };
-        return (name, $"{subject}, {amount}");
+        var where = query?.Origin is [var frame, ..] ? $"{frame.File}:{frame.Line.ToString(CultureInfo.InvariantCulture)}" : "";
+        return (name, $"{subject}, {amount}", where);
     }
 
     private static string ShortSql(string sql)

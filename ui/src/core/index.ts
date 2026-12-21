@@ -13,6 +13,7 @@ export type ProfileKind =
   | "background";
 
 export interface StackFrame {
+  /** Relative to the project root that /api/meta gives, with forward slashes. */
   file: string;
   line: number;
   column?: number;

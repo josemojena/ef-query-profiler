@@ -9,6 +9,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public double? DurationMs { get; init; }
     public double? ReadMs { get; init; }
     public RecordError? Error { get; init; }
+    public OriginFrame? Origin { get; init; }
 
     public QueryRecord ToQueryRecord(string id) => new()
     {
@@ -22,6 +23,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         ReadMs = ReadMs is { } read ? Math.Round(read, 2) : null,
         Outcome = Outcome,
         Error = Error,
+        Origin = Origin is { } origin ? [origin] : null,
         Method = Method,
         Source = Source,
     };

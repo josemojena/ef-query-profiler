@@ -227,7 +227,7 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
     {
         var recorder = Recorders.Create();
         var profiles = new ProfileContext { Current = recorder };
-        var observer = new EfCoreCommandObserver(profiles, new ProfileLimits(), NullLogger<EfCoreCommandObserver>.Instance);
+        var observer = new EfCoreCommandObserver(profiles, new ProfileLimits(), new SourceOrigin(AppContext.BaseDirectory, captureStacks: false), NullLogger<EfCoreCommandObserver>.Instance);
         await using var db = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(postgres.ConnectionString).Options);
 

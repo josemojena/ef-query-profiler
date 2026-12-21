@@ -41,12 +41,17 @@ internal sealed record QueryRecord
     public double? ReadMs { get; init; }
     public required QueryOutcome Outcome { get; init; }
     public RecordError? Error { get; init; }
+    /// <summary>The app's line that ran the query, innermost only: frames further out may be stale.</summary>
+    public ImmutableArray<OriginFrame>? Origin { get; init; }
     [JsonIgnore] public string? DuplicateKey { get; init; }
     [JsonIgnore] public DbCommandMethod Method { get; init; }
     [JsonIgnore] public CommandSource Source { get; init; }
 }
 
 internal sealed record RecordError(string Message, string? Code);
+
+/// <summary>A line of the app's code; <see cref="File"/> is relative to the project root, with forward slashes.</summary>
+internal sealed record OriginFrame(string File, int Line, int? Column, string? Fn);
 
 internal sealed record Warning(WarningKind Kind, ImmutableArray<string> QueryIds, string? Fingerprint = null);
 

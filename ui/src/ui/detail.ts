@@ -68,7 +68,7 @@ const compact = (value: unknown, max: number) => {
 function originCell(context: Detail, frames: StackFrame[] | undefined): string {
   const frame = frames?.[0];
   if (!frame) return `<td class="origin"><span class="sub">–</span></td>`;
-  const link = editorLink(frame, context.editor);
+  const link = editorLink(frame, context.editor, context.root);
   return `<td class="origin"><span class="mono">${escape(shortPath(frame.file, context.root))}:${frame.line}</span>${
     link ? `<div class="sub"><a href="${escape(link)}">open in editor</a></div>` : ""
   }</td>`;

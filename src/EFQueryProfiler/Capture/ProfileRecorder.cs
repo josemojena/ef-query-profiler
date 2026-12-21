@@ -16,6 +16,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private readonly Lock _lock = new();
     private readonly List<RecordedCommand> _commands = [];
     private readonly Dictionary<Guid, int> _indexById = [];
+    private readonly Dictionary<Guid, OriginFrame> _openedFrom = [];
     private int _unrecorded;
     private bool _completed;
 
@@ -27,13 +28,31 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
 
     private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
-    public void BeginCommand(Guid id, CommandText text, DbCommandMethod commandMethod, CommandSource source)
+    /// <summary>
+    /// Where the app's code was when EF Core opened a connection. Opening a physical connection
+    /// awaits the network, so the command that follows may no longer have the app's code on its stack.
+    /// </summary>
+    public void ConnectionOpening(Guid connectionId, OriginFrame? origin)
     {
-        var command = new RecordedCommand(text, commandMethod, source, ElapsedMs);
+        lock (_lock)
+        {
+            if (origin is null)
+                _openedFrom.Remove(connectionId);
+            else
+                _openedFrom[connectionId] = origin;
+        }
+    }
+
+    public void BeginCommand(
+        Guid id, CommandText text, DbCommandMethod commandMethod, CommandSource source, Guid connectionId = default, OriginFrame? origin = null)
+    {
+        var startMs = ElapsedMs;
         lock (_lock)
         {
             if (_completed)
                 return;
+            _openedFrom.Remove(connectionId, out var openedFrom);
+            var command = new RecordedCommand(text, commandMethod, source, startMs) { Origin = origin ?? openedFrom };
             if (_commands.Count >= limits.QueriesPerProfile)
             {
                 _unrecorded++;

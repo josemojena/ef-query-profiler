@@ -12,6 +12,7 @@ namespace EFQueryProfiler.Capture;
 internal sealed class EfCoreCommandObserver(
     ProfileContext profiles,
     ProfileLimits limits,
+    SourceOrigin origins,
     ILogger<EfCoreCommandObserver> logger)
     : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
 {
@@ -22,6 +23,7 @@ internal sealed class EfCoreCommandObserver(
         RelationalEventId.CommandError,
         RelationalEventId.CommandCanceled,
         RelationalEventId.DataReaderDisposing,
+        RelationalEventId.ConnectionOpening,
     }.Select(id => id.Name!).ToFrozenSet();
 
     private readonly Lock _lock = new();
@@ -74,7 +76,12 @@ internal sealed class EfCoreCommandObserver(
                 End(e, QueryOutcome.Cancelled);
                 break;
             case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
-                recorder.BeginCommand(e.CommandId, Capture(e), e.ExecuteMethod, e.CommandSource);
+                recorder.BeginCommand(
+                    e.CommandId, Capture(e), e.ExecuteMethod, e.CommandSource, e.ConnectionId,
+                    origins.Capture() ?? origins.FromTag(e.Command.CommandText));
+                break;
+            case ConnectionEventData e when eventName == RelationalEventId.ConnectionOpening.Name:
+                recorder.ConnectionOpening(e.ConnectionId, origins.Capture());
                 break;
             case DataReaderDisposingEventData e:
                 recorder.UpdateCommand(e.CommandId, command => command with { ReadMs = e.Duration.TotalMilliseconds });

@@ -4,6 +4,7 @@ using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -27,7 +28,10 @@ public static class QueryProfilerServiceCollectionExtensions
             services.TryAddSingleton<ProfileHistory>();
             services.TryAddSingleton<ProfileContext>();
             services.TryAddSingleton<ActiveProfiles>();
-            services.TryAddSingleton<EfCoreCommandObserver>();
+            services.TryAddSingleton(provider => new SourceOrigin(
+            SourceOrigin.FindRoot(provider.GetRequiredService<IHostEnvironment>().ContentRootPath),
+            provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
+        services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
             return services;
         }

@@ -21,9 +21,16 @@ export function shortPath(file: string, root: string): string {
 
 export type Editor = "vscode" | "cursor" | "none";
 
-export function editorLink(frame: StackFrame, editor: Editor): string | undefined {
-  if (editor === "none") return undefined;
-  return `${editor}://file${encodeURI(frame.file)}:${frame.line}:${frame.column ?? 1}`;
+/**
+ * A link that opens the frame's line in the editor. The server sends paths relative to the project
+ * root and the root apart; one that could leave the root, or without a root to join, gets no link.
+ */
+export function editorLink(frame: StackFrame, editor: Editor, root: string): string | undefined {
+  const parts = frame.file.split("/");
+  if (editor === "none" || !root || /^([a-z]:|\/|\\)/i.test(frame.file) || parts.some((part) => part === ".." || part === ""))
+    return undefined;
+  const absolute = `${root.replace(/\\/g, "/").replace(/\/$/, "")}/${frame.file}`;
+  return `${editor}://file${absolute.startsWith("/") ? "" : "/"}${encodeURI(absolute)}:${frame.line}:${frame.column ?? 1}`;
 }
 
 /** The statement with its parameters in place, to paste into a SQL console. */

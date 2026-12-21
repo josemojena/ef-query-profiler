@@ -15,7 +15,7 @@ import stats from "./fixtures/stats.json" with { type: "json" };
 const page = (patch: Partial<PageState>): string =>
   renderPage({
     base: "/_profiler",
-    root: "",
+    root: "/repo",
     editor: "vscode",
     expanded: new Set(),
     analysis: emptyAnalysis(),
@@ -43,6 +43,12 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(html, /N\+1 ×6/);
     assert.match(text(html), /7 queries/i);
     assert.match(text(page({ profile: nplus1 as Profile, tab: "warnings" })), /ran 6 times/);
+  });
+
+  it("shows the line each query came from", () => {
+    const html = text(page({ profile: nplus1 as Profile }));
+    assert.match(html, /samples\/Shared\/Lab\/UserPostsQueries\.cs:10 open in editor/);
+    assert.match(html, /samples\/Shared\/Lab\/UserPostsQueries\.cs:18 open in editor/);
   });
 
   it("shows a request with one query and one with none", () => {
@@ -102,5 +108,26 @@ describe("a request's status", () => {
     assert.equal(statusText({ outcome: undefined }), "…");
     assert.equal(statusText({ outcome: "failed" }), "failed");
     assert.equal(statusText({ outcome: "completed" }), "");
+  });
+});
+
+describe("a link to the editor", () => {
+  const frame = (file: string) => ({ file, line: 18, column: 13 });
+
+  it("joins the root and the relative path", async () => {
+    const { editorLink } = await import("../src/ui/format.js");
+    assert.equal(
+      editorLink(frame("samples/Shared/Lab/User Posts.cs"), "vscode", "/Users/me/app"),
+      "vscode://file/Users/me/app/samples/Shared/Lab/User%20Posts.cs:18:13",
+    );
+    assert.equal(editorLink(frame("src/A.cs"), "cursor", "C:\\code\\app\\"), "cursor://file/C:/code/app/src/A.cs:18:13");
+  });
+
+  it("is left out for a path that could leave the root, an absolute one, or no root", async () => {
+    const { editorLink } = await import("../src/ui/format.js");
+    for (const file of ["../secrets.cs", "src/../../x.cs", "/etc/passwd", "C:/x.cs", "src//x.cs"])
+      assert.equal(editorLink(frame(file), "vscode", "/Users/me/app"), undefined, file);
+    assert.equal(editorLink(frame("src/A.cs"), "vscode", ""), undefined);
+    assert.equal(editorLink(frame("src/A.cs"), "none", "/Users/me/app"), undefined);
   });
 });

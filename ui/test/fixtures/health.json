@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "355cea",
+    "token": "f508ab",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,8 +11,8 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797854433496,
-    "durationMs": 0.22,
+    "startedAt": 1797860228044,
+    "durationMs": 0.33,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"

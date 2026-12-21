@@ -8,25 +8,25 @@
             "fingerprint": "e82401a81fdc",
             "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
             "count": 1,
-            "totalMs": 4.73,
-            "maxMs": 4.73,
-            "token": "f032ce"
+            "totalMs": 6.55,
+            "maxMs": 6.55,
+            "token": "1e27ae"
         },
         {
             "fingerprint": "af2de701661a",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "count": 6,
-            "totalMs": 7.41,
-            "maxMs": 3.98,
-            "token": "27ba89"
+            "totalMs": 7.35,
+            "maxMs": 3.65,
+            "token": "d789fa"
         },
         {
             "fingerprint": "798c80f5ac8c",
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "count": 1,
-            "totalMs": 2.16,
-            "maxMs": 2.16,
-            "token": "27ba89"
+            "totalMs": 1.08,
+            "maxMs": 1.08,
+            "token": "d789fa"
         }
     ],
     "repeated": [
@@ -34,25 +34,25 @@
             "fingerprint": "af2de701661a",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "count": 6,
-            "totalMs": 7.41,
-            "maxMs": 3.98,
-            "token": "27ba89"
+            "totalMs": 7.35,
+            "maxMs": 3.65,
+            "token": "d789fa"
         },
         {
             "fingerprint": "798c80f5ac8c",
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "count": 1,
-            "totalMs": 2.16,
-            "maxMs": 2.16,
-            "token": "27ba89"
+            "totalMs": 1.08,
+            "maxMs": 1.08,
+            "token": "d789fa"
         },
         {
             "fingerprint": "e82401a81fdc",
             "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
             "count": 1,
-            "totalMs": 4.73,
-            "maxMs": 4.73,
-            "token": "f032ce"
+            "totalMs": 6.55,
+            "maxMs": 6.55,
+            "token": "1e27ae"
         }
     ],
     "models": [],
@@ -61,14 +61,14 @@
             "path": "/lab/nplus1",
             "requests": 1,
             "queries": 7,
-            "dbTimeMs": 9.57,
+            "dbTimeMs": 8.43,
             "warnings": 1
         },
         {
             "path": "/lab/fixed",
             "requests": 1,
             "queries": 1,
-            "dbTimeMs": 4.73,
+            "dbTimeMs": 6.55,
             "warnings": 0
         },
         {

@@ -31,9 +31,9 @@ internal static class ProfilerApi
         api.MapGet("/stream", Stream);
         api.MapGet("/stats", (ProfileHistory history) =>
             TypedResults.Json(ProfilerStatsBuilder.Build(history.Snapshot()), ProfileJson.Default.ProfilerStats));
-        api.MapGet("/meta", (IOptions<QueryProfilerOptions> options) =>
+        api.MapGet("/meta", (IOptions<QueryProfilerOptions> options, SourceOrigin origins) =>
             TypedResults.Json(
-                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold),
+                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold, origins.Root),
                 ProfileJson.Default.ProfilerMeta));
     }
 

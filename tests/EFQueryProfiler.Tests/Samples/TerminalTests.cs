@@ -17,7 +17,8 @@ public sealed class TerminalTests(PostgresFixture postgres)
         var lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.True(lines.Length == 3, output);
         Assert.Matches(@"^\[ef-query-profiler\] GET /lab/nplus1 200 · 7 queries · [\d.]+ ms in db · 0 operations · 1 warning · [\d.]+ ms · [0-9a-f]{6}$", lines[0]);
-        Assert.Equal("  N+1        Posts, 6 times", lines[1]);
+        // Line 18 is the loop's query in samples/Shared/Lab/UserPostsQueries.cs.
+        Assert.Equal("  N+1        Posts, 6 times  samples/Shared/Lab/UserPostsQueries.cs:18", lines[1]);
         Assert.Matches(@"^\[ef-query-profiler\] GET /lab/fixed 200 · 1 query · [\d.]+ ms in db · 0 operations · [\d.]+ ms · [0-9a-f]{6}$", lines[2]);
     }
 

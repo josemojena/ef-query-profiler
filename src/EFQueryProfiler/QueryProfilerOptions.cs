@@ -15,6 +15,12 @@ public sealed class QueryProfilerOptions
 
     public bool Log { get; set; }
 
+    /// <summary>
+    /// Finds the line of the app's code that ran each query, from the stack, if the app was built
+    /// with symbols. About 40 µs a query. A query tagged with TagWithCallSite() has its line anyway.
+    /// </summary>
+    public bool CaptureOrigin { get; set; } = true;
+
     internal TextWriter Output { get; set; } = Console.Out;
 }
 
