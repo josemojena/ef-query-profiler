@@ -21,6 +21,14 @@ internal sealed class ProfileContext
         return new Restore(this, previous);
     }
 
+    /// <summary>Until the result is disposed, what runs here belongs to no request: it is work between requests.</summary>
+    public Restore Leave()
+    {
+        var previous = _current.Value;
+        _current.Value = null;
+        return new Restore(this, previous);
+    }
+
     public readonly struct Restore(ProfileContext context, object? previous) : IDisposable
     {
         public void Dispose() => context._current.Value = previous;

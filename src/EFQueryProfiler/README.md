@@ -207,6 +207,31 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
 - Finding your line of code needs your app's symbols (the `.pdb` files a Debug build writes). If
   a query has no line, tag it with `TagWithCallSite()`.
 
+What the test suite has run against:
+
+| Component                            | Versions                 |
+| ------------------------------------ | ------------------------ |
+| .NET and ASP.NET Core                | 10.0.12                  |
+| EF Core                              | 10.0.16                  |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4                  |
+| PostgreSQL                           | 16.16, 17.12 and 18.6    |
+
+Plans for queries whose values are hidden need PostgreSQL 16 or newer, which added
+`EXPLAIN (GENERIC_PLAN)`.
+
+## Limitations
+
+- **One process, one history.** Profiles live in the memory of the process that recorded them.
+  With several instances of your API, each has its own panel and sees only its own requests; a
+  worker joins one of them only on the same machine, with `SendTo`.
+- **Blazor Server, SignalR and other WebSockets.** A circuit or a hub lives on one connection for
+  as long as the page is open, so it is not profiled as a request: the queries of each interaction
+  are a background profile, named by the line of your component that ran the first one.
+- **Responses that stream for long**, such as your own server-sent events, are one request: their
+  queries join its profile until it ends, up to 1,000 queries.
+- **Development only.** Nothing is recorded in any other environment, and the panel is not
+  mapped there.
+
 ## License
 
 MIT

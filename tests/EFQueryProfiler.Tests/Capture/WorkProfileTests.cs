@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -124,6 +125,39 @@ public sealed class WorkProfileTests(PostgresFixture postgres)
 
         var request = Assert.Single(History(app).Snapshot());
         Assert.Equal((ProfileKind.Api, 1), (request.Kind, request.Queries.Length));
+    }
+
+    [Fact]
+    public async Task A_websocket_is_no_request_and_its_queries_go_to_bursts()
+    {
+        var time = new FakeTimeProvider();
+        await using var app = Build(time);
+        app.UseWebSockets();
+        app.Map("/circuit", async (HttpContext context, AppDbContext db) =>
+        {
+            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            var buffer = new byte[16];
+            while ((await socket.ReceiveAsync(buffer, context.RequestAborted)).MessageType != WebSocketMessageType.Close)
+            {
+                await db.Users.CountAsync(context.RequestAborted);
+                await socket.SendAsync("counted"u8.ToArray(), WebSocketMessageType.Text, endOfMessage: true, context.RequestAborted);
+            }
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+        });
+        await app.StartAsync(Ct);
+        using var client = await app.GetTestServer().CreateWebSocketClient().ConnectAsync(new Uri("ws://localhost/circuit"), Ct);
+
+        for (var click = 0; click < 2; click++)
+        {
+            await client.SendAsync("click"u8.ToArray(), WebSocketMessageType.Text, endOfMessage: true, Ct);
+            await client.ReceiveAsync(new byte[16], Ct);
+            time.Advance(Quiet);
+        }
+
+        // One burst per click, while the socket stays open.
+        var bursts = History(app).Snapshot();
+        Assert.Equal([(ProfileKind.Background, 1), (ProfileKind.Background, 1)], bursts.Select(p => (p.Kind, p.Queries.Length)));
+        await client.CloseAsync(WebSocketCloseStatus.NormalClosure, null, Ct);
     }
 
     [Fact]

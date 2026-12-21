@@ -39,6 +39,15 @@ internal sealed class QueryProfilerMiddleware(
             return;
         }
 
+        // A WebSocket, as a Blazor Server circuit or a SignalR hub uses, lasts as long as the page:
+        // its queries are bursts between requests, not one request that never ends.
+        if (context.WebSockets.IsWebSocketRequest)
+        {
+            using (profiles.Leave())
+                await next(context);
+            return;
+        }
+
         var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
         // The query string is left out: it often carries tokens and other values.
         var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time)

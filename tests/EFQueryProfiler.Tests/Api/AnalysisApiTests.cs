@@ -28,7 +28,9 @@ public sealed class AnalysisApiTests(PostgresFixture postgres)
         var (status, analysis) = await AnalyzeAsync(app, token, queries[0]);
 
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(("postgres", "18"), (analysis.GetProperty("engine").GetString(), analysis.GetProperty("version").GetString()![..2]));
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync(Ct);
+        Assert.Equal(("postgres", connection.PostgreSqlVersion.Major.ToString()), (analysis.GetProperty("engine").GetString(), analysis.GetProperty("version").GetString()!.Split('.')[0]));
         var plan = analysis.GetProperty("plan");
         Assert.Equal((false, true, false), (plan.GetProperty("measured").GetBoolean(), plan.GetProperty("generic").GetBoolean(), plan.GetProperty("approximate").GetBoolean()));
         var scan = Steps(plan).Single(s => s.GetProperty("kind").GetString() == "read");

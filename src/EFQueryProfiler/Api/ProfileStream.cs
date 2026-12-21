@@ -11,8 +11,11 @@ internal static class ProfileStream
         ProfileEvents events,
         ProfileEvents.Subscription subscription,
         TimeSpan heartbeat,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        CancellationToken stopping = default)
     {
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping);
+        cancellationToken = ends.Token;
         using (subscription)
         {
             var ready = new StreamReady(subscription.Sequence, events.Instance);
@@ -29,7 +32,7 @@ internal static class ProfileStream
                     yield return new SseItem<string>("", "ping");
                     continue;
                 }
-                if (available is false)
+                if (available is false || stopping.IsCancellationRequested)
                     yield break;
 
                 while (subscription.Reader.TryRead(out var published))
@@ -51,6 +54,10 @@ internal static class ProfileStream
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
         }
     }
 

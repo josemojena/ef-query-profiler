@@ -8,7 +8,9 @@ namespace EFQueryProfiler.Tests.Infrastructure;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    // EF_QUERY_PROFILER_TEST_POSTGRES=postgres:16-alpine runs the suite on another version, as CI does for each.
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(
+        Environment.GetEnvironmentVariable("EF_QUERY_PROFILER_TEST_POSTGRES") ?? "postgres:18-alpine").Build();
 
     public string ConnectionString => _container.GetConnectionString();
 

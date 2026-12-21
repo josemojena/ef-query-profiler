@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace EFQueryProfiler.Api;
@@ -143,10 +144,11 @@ internal static class ProfilerApi
             : TypedResults.Json(new ApiError(refusal!.Error, refusal.Message), ProfileJson.Default.ApiError, statusCode: refusal.Status);
     }
 
+    // Stopping ends the stream too: Kestrel would otherwise wait for an open panel until its shutdown timeout.
     private static Results<ServerSentEventsResult<string>, StatusCodeHttpResult> Stream(
-        ProfileEvents events, ProfileLimits limits, CancellationToken cancellationToken) =>
+        ProfileEvents events, ProfileLimits limits, IHostApplicationLifetime lifetime, CancellationToken cancellationToken) =>
         events.Subscribe() is { } subscription
-            ? TypedResults.ServerSentEvents(ProfileStream.ReadAsync(events, subscription, limits.StreamHeartbeat, cancellationToken))
+            ? TypedResults.ServerSentEvents(ProfileStream.ReadAsync(events, subscription, limits.StreamHeartbeat, cancellationToken, lifetime.ApplicationStopping))
             : TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
     private const int MaxPageUrl = 2048;
