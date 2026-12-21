@@ -31,6 +31,7 @@ internal static class ProfilerApi
         api.MapGet("/profiles/{token}/fixes", GetFixes);
         api.MapGet("/profiles/{token}/findings", GetFindings);
         api.MapGet("/profiles/{token}/queries/{id}/analysis", AnalyzeAsync);
+        api.MapPost("/profiles/{token}/queries/{id}/trial", TrialAsync);
         api.MapDelete("/profiles", ClearProfiles);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
@@ -99,6 +100,30 @@ internal static class ProfilerApi
         var (analysis, refusal) = await explainer.AnalyzeAsync(query, measure == "1", cancellationToken);
         return analysis is not null
             ? TypedResults.Json(analysis, ProfileJson.Default.QueryAnalysis)
+            : TypedResults.Json(new ApiError(refusal!.Error, refusal.Message), ProfileJson.Default.ApiError, statusCode: refusal.Status);
+    }
+
+    // Creates an index in a transaction that is rolled back: only an index the analysis itself suggests.
+    // A POST, so LocalOnlyFilter already asks for the profiler's header.
+    private static async Task<Results<JsonHttpResult<IndexTrial>, JsonHttpResult<ApiError>>> TrialAsync(
+        string token, string id, HttpContext http, ProfileHistory history, QueryExplainer explainer, CancellationToken cancellationToken)
+    {
+        if (history.Find(token)?.Queries.FirstOrDefault(q => q.Id == id) is not { } query)
+            return TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
+        TrialRequest? body;
+        try
+        {
+            body = await http.Request.ReadFromJsonAsync(ProfileJson.Default.TrialRequest, cancellationToken);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            body = null;
+        }
+        if (body?.Index is not { Length: > 0 } index)
+            return BadRequest("the body must be JSON like {\"index\": \"IX_Users_Email\"}");
+        var (trial, refusal) = await explainer.TrialAsync(query, index, cancellationToken);
+        return trial is not null
+            ? TypedResults.Json(trial, ProfileJson.Default.IndexTrial)
             : TypedResults.Json(new ApiError(refusal!.Error, refusal.Message), ProfileJson.Default.ApiError, statusCode: refusal.Status);
     }
 

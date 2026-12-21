@@ -256,6 +256,9 @@ public sealed class PlanRulesTests
         Assert.Equal("modelBuilder.Entity<User>()\n    .HasIndex(u => u.Name)\n    .HasDatabaseName(\"IX_Users_Name_pattern\")\n    .HasOperators(\"text_pattern_ops\");", needs.Fix!.Code);
         Assert.Equal(("Add an index on \"Name\" to the User entity, then add a migration.", "modelBuilder.Entity<User>()\n    .HasIndex(u => u.Name);"), (missing.Fix!.Text, missing.Fix.Code));
         Assert.StartsWith("CREATE INDEX \"IX_Users_Name\"", missing.Fix.Sql);
+        // What a trial asks for, in both forms of the fix.
+        Assert.Equal(("IX_Users_Name", "Users", "Name"), (missing.Fix.Index, missing.Fix.On!.Table, Assert.Single(missing.Fix.On.Columns)));
+        Assert.Equal(("IX_Users_Name_pattern", "Name text_pattern_ops"), (needs.Fix.Index, Assert.Single(needs.Fix.On!.Columns)));
     }
 
     [Theory]

@@ -361,13 +361,38 @@ function trialHtml(
     ? `✓ With the index, the database uses it${read ? `: ${escape(read.label)}` : ""}${cost}.`
     : trial.inconclusive
       ? escape(trial.inconclusive)
-      : "With the index, the database still does not use it for this query.";
-  const tone = trial.used ? "" : trial.inconclusive ? " inconclusive" : " unused";
+      : trial.serves
+        ? "At this size the database still reads every row, which is cheaper for now; told to avoid that, it uses the index."
+        : "With the index, the database still does not use it for this query.";
+  const tone = trial.used || trial.serves ? "" : trial.inconclusive ? " inconclusive" : " unused";
+  const runs = trial.runs;
+  const timed =
+    runs?.beforeMs !== undefined && runs.afterMs !== undefined
+      ? `<div>Measured, median of ${runs.after.length} runs: ${ms(runs.beforeMs)} without it, ${ms(runs.afterMs)} with it.</div>`
+      : trial.unmeasured
+        ? `<div class="sub">${escape(trial.unmeasured)}</div>`
+        : "";
+  const upkeep = trial.upkeep
+    ? `<div class="sub">Keeping it: ${bytes(trial.upkeep.indexBytes)} on disk, written again on every insert and delete, and on updates of its columns${
+        trial.upkeep.writes === undefined
+          ? ""
+          : `; the table had ${Math.round(trial.upkeep.writes).toLocaleString("en-US")} rows written since its statistics were reset`
+      }.</div>`
+    : "";
+  const recount = trial.recounted
+    ? ` Building it recorded the table's row count in pg_class, ${trial.recounted.before === undefined ? "unknown" : Math.round(trial.recounted.before).toLocaleString("en-US")} → ${Math.round(trial.recounted.after ?? 0).toLocaleString("en-US")}, which a rollback does not undo, as VACUUM would.`
+    : "";
+  const download = `<button class="link" data-action="trial-download" data-id="${escape(query.id)}" data-index="${escape(index)}">Download comparison</button>`;
   return {
     link,
-    result: `<div class="tried${tone}">${said} <span class="sub">Created and rolled back in a transaction: your database is as it was.</span></div>`,
+    result: `<div class="tried${tone}">${said}${timed}${upkeep}<div class="sub">Created and rolled back in a transaction: your data and schema are as they were.${recount} ${download}</div></div>`,
   };
 }
+
+const bytes = (size: number) =>
+  size >= 1024 * 1024
+    ? `${(size / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(size / 1024)).toLocaleString("en-US")} kB`;
 
 const firstRead = (steps: PlanStep[]): PlanStep | undefined => {
   for (const step of steps) {
@@ -455,6 +480,18 @@ export function planAction(
       }
       rerender();
       return true;
+    case "trial-download": {
+      const index = target.dataset.index;
+      const state = id && index ? view.trials[trialKey(id, index)] : undefined;
+      if (!state || !("trial" in state)) return true;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(state.trial, null, 2)], { type: "application/json" }));
+      link.download = `ef-query-profiler-trial-${index}.json`;
+      link.click();
+      // Revoked at once, some browsers cancel the download before it starts.
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      return true;
+    }
     case "trial": {
       const index = target.dataset.index;
       if (!id || !token || !index) return true;

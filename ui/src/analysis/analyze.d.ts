@@ -42,6 +42,20 @@ export interface Trial {
     before?: number;
     after?: number;
     plan: Plan;
+    /** The query as recorded, the CREATE INDEX tried, and the plan without the index. */
+    query?: string;
+    sql?: string;
+    planBefore?: Plan;
+    /** Unused on a small table: told to avoid reading every row, the database finds them through the index. */
+    serves?: boolean;
+    /** Execution times without the index and with it, after a run that warmed the cache. */
+    runs?: { before: number[]; after: number[]; beforeMs?: number; afterMs?: number };
+    /** Why the two sides were not run, when they were not. */
+    unmeasured?: string;
+    /** What keeping the index costs. */
+    upkeep?: { indexBytes: number; writes?: number; rows?: number; tableBytes?: number };
+    /** The row count building the index wrote to pg_class, which the rollback kept. */
+    recounted?: { before?: number; after?: number };
 }
 /** Every rule the analysis knows, in the order they are checked. */
 export declare const RULES: Rule[];

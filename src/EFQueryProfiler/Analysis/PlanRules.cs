@@ -256,8 +256,8 @@ internal static class PlanRules
             { Declared: { } declared } => new HintFix(
                 "index",
                 $"The model already declares {Q(declared)} on {Names(advice.Columns)}, and the database does not have it: a migration is pending. Apply it with dotnet ef database update."),
-            { Code: { } code } ef => new HintFix("index", $"Add an index on {Names(advice.Columns)} to the {ef.Entity} entity, then add a migration.", code, advice.Sql),
-            _ => new HintFix("index", $"Add an index on {Names(advice.Columns)} of {Q(advice.Table)}.", Sql: advice.Sql),
+            { Code: { } code } ef => new HintFix("index", $"Add an index on {Names(advice.Columns)} to the {ef.Entity} entity, then add a migration.", code, advice.Sql, advice.Name, On(advice)),
+            _ => new HintFix("index", $"Add an index on {Names(advice.Columns)} of {Q(advice.Table)}.", Sql: advice.Sql, Index: advice.Name, On: On(advice)),
         };
     }
 
@@ -306,8 +306,13 @@ internal static class PlanRules
             "pattern-ops",
             $"An index with {operatorClass} serves LIKE with a fixed start and =, but not <, > or ORDER BY, which need a plain index.",
             EfIndex.For(context.Hints.Query.Model, table.Schema, table.Name, [new IndexColumn(column)], name, operatorClass)?.Code,
-            $"CREATE INDEX {Q(name)} ON {Q(table.Schema)}.{Q(table.Name)} ({Q(column)} {operatorClass});");
+            $"CREATE INDEX {Q(name)} ON {Q(table.Schema)}.{Q(table.Name)} ({Q(column)} {operatorClass});",
+            name,
+            new IndexOn(table.Name, [$"{column} {operatorClass}"]));
     }
+
+    private static IndexOn On(IndexAdvice advice) =>
+        new(advice.Table, [.. advice.Columns.Select(c => c.Descending ? $"{c.Name} DESC" : c.Name)]);
 
     private static string Columns(ReadSubject read) => Names(read.Advice?.Columns ?? read.Wanted);
 

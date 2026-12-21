@@ -142,7 +142,7 @@ export interface Stats {
   routes: { path: string; requests: number; queries: number; dbTimeMs: number; warnings: number }[];
 }
 
-// The analysis routes (EXPLAIN, index trials) come in later stages; these keep their types compiling.
+// The analysis types from the Node version name these; here the .NET server asks the database instead.
 export interface Rows {
   columns: string[];
   rows: unknown[][];

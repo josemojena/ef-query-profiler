@@ -26,7 +26,12 @@ internal enum Evidence
 
 /// <param name="Code">The EF Core code that does it.</param>
 /// <param name="Sql">The same change in SQL, as a migration would run it.</param>
-internal sealed record HintFix(string Kind, string Text, string? Code = null, string? Sql = null);
+/// <param name="Index">The index it adds, by name: what a trial of it asks for.</param>
+/// <param name="On">The table and columns of the index it adds.</param>
+internal sealed record HintFix(string Kind, string Text, string? Code = null, string? Sql = null, string? Index = null, IndexOn? On = null);
+
+/// <param name="Columns">In order, a descending one with " DESC" and one with an operator class with it.</param>
+internal sealed record IndexOn(string Table, ImmutableArray<string> Columns);
 
 /// <summary>What a rule found in a query, in the shape the panel shows for any finding.</summary>
 /// <param name="About">"query": about this statement, as every static hint is.</param>

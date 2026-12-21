@@ -107,6 +107,12 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
   a read-only transaction with a 10-second limit that is rolled back. Read-only means a function
   that writes, such as `nextval()`, fails instead of writing. Turn it on only against a test
   database, such as a container with sample data.
+- Try this index creates only an index the analysis suggested, under a temporary name, in a
+  transaction that is rolled back: the panel sends the index's name, never SQL. While it lasts,
+  up to a minute, the table takes no writes. Building an index writes the table's row count to
+  `pg_class`, as VACUUM does, and a rollback keeps it: on a table PostgreSQL had not counted yet,
+  that count stays, and the trial says so. With `MeasurePlans` on, each side also runs three
+  times, after a run that warms the cache.
 
 ## Requirements
 

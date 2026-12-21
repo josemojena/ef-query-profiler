@@ -44,6 +44,9 @@ internal sealed record ApiError(string Error, string? Message = null);
 
 internal sealed record PageRequest(string? Url);
 
+/// <summary>The index to try, by the name the analysis gave it: never SQL.</summary>
+internal sealed record TrialRequest(string? Index);
+
 internal sealed record PageCreated(string Token);
 
 internal sealed record StreamReady(long Sequence, string Instance);
