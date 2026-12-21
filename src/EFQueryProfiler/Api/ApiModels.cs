@@ -39,3 +39,7 @@ internal sealed record ProfilerStats(
 internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold);
 
 internal sealed record ApiError(string Error);
+
+internal sealed record StreamReady(long Sequence, string Instance);
+
+internal sealed record StreamCleared(long Sequence);

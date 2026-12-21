@@ -23,6 +23,7 @@ public static class QueryProfilerServiceCollectionExtensions
                 ServiceDescriptor.Singleton<IValidateOptions<QueryProfilerOptions>, QueryProfilerOptionsValidator>());
             services.TryAddSingleton(TimeProvider.System);
             services.TryAddSingleton(new ProfileLimits());
+            services.TryAddSingleton<ProfileEvents>();
             services.TryAddSingleton<ProfileHistory>();
             services.TryAddSingleton<ProfileContext>();
             services.TryAddSingleton<ActiveProfiles>();

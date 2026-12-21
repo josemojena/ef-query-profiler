@@ -10,7 +10,7 @@ public sealed class ProfileHistoryTests
     [Fact]
     public void The_profile_past_the_limit_pushes_out_the_oldest()
     {
-        var history = new ProfileHistory(new ProfileLimits());
+        var history = new ProfileHistory(new ProfileLimits(), new ProfileEvents(new ProfileLimits()));
         var profiles = Enumerable.Range(0, 101).Select(_ => ProfileWith(queries: 0)).ToList();
 
         profiles.ForEach(history.Add);
@@ -24,7 +24,7 @@ public sealed class ProfileHistoryTests
     [Fact]
     public void The_byte_budget_pushes_out_old_profiles_but_always_keeps_the_newest()
     {
-        var history = new ProfileHistory(new ProfileLimits { Bytes = 10_000 });
+        var history = new ProfileHistory(new ProfileLimits { Bytes = 10_000 }, new ProfileEvents(new ProfileLimits()));
         var small = ProfileWith(queries: 1);
         var big = ProfileWith(queries: 100);
 

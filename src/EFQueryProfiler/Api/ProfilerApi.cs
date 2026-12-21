@@ -26,6 +26,7 @@ internal static class ProfilerApi
         api.MapGet("/profiles", ListProfiles);
         api.MapGet("/profiles/{token}", GetProfile);
         api.MapDelete("/profiles", ClearProfiles);
+        api.MapGet("/stream", Stream);
         api.MapGet("/stats", (ProfileHistory history) =>
             TypedResults.Json(ProfilerStatsBuilder.Build(history.Snapshot()), ProfileJson.Default.ProfilerStats));
         api.MapGet("/meta", (IOptions<QueryProfilerOptions> options) =>
@@ -69,6 +70,12 @@ internal static class ProfilerApi
             return TypedResults.Accepted((string?)null);
         return TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
     }
+
+    private static Results<ServerSentEventsResult<string>, StatusCodeHttpResult> Stream(
+        ProfileEvents events, ProfileLimits limits, CancellationToken cancellationToken) =>
+        events.Subscribe() is { } subscription
+            ? TypedResults.ServerSentEvents(ProfileStream.ReadAsync(events, subscription, limits.StreamHeartbeat, cancellationToken))
+            : TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
     private static NoContent ClearProfiles(ProfileHistory history)
     {

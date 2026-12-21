@@ -7,4 +7,7 @@ internal sealed record ProfileLimits
     public int QueriesPerProfile { get; init; } = 1_000;
     public int SqlLength { get; init; } = 10_000;
     public long Bytes { get; init; } = 32 * 1024 * 1024;
+    public int StreamClients { get; init; } = 16;
+    public int StreamBuffer { get; init; } = 256;
+    public TimeSpan StreamHeartbeat { get; init; } = TimeSpan.FromSeconds(15);
 }

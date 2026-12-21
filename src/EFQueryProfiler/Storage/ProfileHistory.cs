@@ -1,6 +1,8 @@
+using EFQueryProfiler.Api;
+
 namespace EFQueryProfiler.Storage;
 
-internal sealed class ProfileHistory(ProfileLimits limits)
+internal sealed class ProfileHistory(ProfileLimits limits, ProfileEvents events)
 {
     private readonly Lock _lock = new();
     private readonly List<(Profile Profile, long Bytes)> _newestFirst = [];
@@ -18,6 +20,7 @@ internal sealed class ProfileHistory(ProfileLimits limits)
                 _bytes -= _newestFirst[^1].Bytes;
                 _newestFirst.RemoveAt(_newestFirst.Count - 1);
             }
+            events.Publish(ProfileEventKind.Profile, ProfileListItem.From(profile));
         }
     }
 
@@ -33,6 +36,7 @@ internal sealed class ProfileHistory(ProfileLimits limits)
         {
             _newestFirst.Clear();
             _bytes = 0;
+            events.Publish(ProfileEventKind.Clear);
         }
     }
 
