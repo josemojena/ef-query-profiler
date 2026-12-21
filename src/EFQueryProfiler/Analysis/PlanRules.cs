@@ -24,6 +24,17 @@ internal static class PlanRules
     /// <summary>A filter that keeps a fifth of a table or more: an index finds those rows no cheaper.</summary>
     public const double BroadShare = 0.2;
 
+    /// <summary>A read run this many times, once per row of the other side of a join.</summary>
+    public const double ManyLoops = 100;
+
+    /// <summary>Estimated and measured rows this many times apart.</summary>
+    public const double Misestimate = 10;
+
+    /// <summary>A read that throws away this many times the rows it keeps, and at least <see cref="WastedRows"/>.</summary>
+    public const double Waste = 10;
+
+    public const double WastedRows = 1000;
+
     private const string Manual = "https://www.postgresql.org/docs/current/";
 
     public static readonly ImmutableArray<PlanRule> All =
@@ -65,7 +76,8 @@ internal static class PlanRules
             r => r.Full && r.Served && r.Broad && !r.Small,
             r => $"Reads every row of {Q(r.Name)}: about {Math.Round(r.Share!.Value * 100)}% of them match, so its index on {Columns(r)} would not save reads."),
         Read("never-analyzed", "postgres", Info, "indexes-examine.html",
-            r => r.Unanalyzed && r.Known,
+            // A measured count far off says the same with numbers: misestimated-unanalyzed.
+            r => r.Unanalyzed && r.Known && !(r.Measured && r.Misestimated),
             r => $"{Q(r.Name)} has no statistics yet, so the plan guesses how many rows match, and every choice it makes about indexes is a guess too.", Analyze),
         Read("full-scan-unanalyzed", "postgres", Warning, "indexes-examine.html",
             r => r.Full && r.Served && r.Unanalyzed && !r.Small,
@@ -127,6 +139,54 @@ internal static class PlanRules
             i => $"The index {Q(i.Index.Name)} on {Q(i.Table.Name)} is invalid: queries ignore it, but every write still updates it.",
             i => new HintFix("rebuild-index", "Build it again, outside any transaction: REINDEX … CONCURRENTLY does not block writes while it runs.",
                 Sql: $"REINDEX INDEX CONCURRENTLY {Q(i.Table.Schema)}.{Q(i.Index.Name)};")),
+
+        // What only a measured plan shows: rows, loops, memory and time as the query ran.
+        Read("many-loops", "*", Warning, null,
+            r => r.Measured && r.ManyLoops && !r.Indexed,
+            r => $"Read {Q(r.Name)} {N(r.Node.Measured!.Loops)} times, once for every row on the other side of the join, without an index.", IndexFix),
+        Read("rows-thrown-away", "*", Warning, null,
+            r => r.Measured && r.Wasteful && !r.Indexed,
+            r => $"Read {N(r.Removed)} rows of {Q(r.Name)} only to throw them away, keeping {N(r.Node.Measured!.Rows)}.", IndexFix),
+        Read("misestimated-rows", "*", Warning, null,
+            r => r.Measured && r.Misestimated && !r.Unanalyzed && !r.Stale,
+            r => $"Expected {N(r.Node.Rows)} rows per loop from {Q(r.Name)} and found {N(r.Actual)}: a plan built on the wrong count can pick the wrong way to read and join.", Analyze),
+        Read("misestimated-unanalyzed", "postgres", Warning, "planner-stats.html#PLANNER-STATS-SINGLE-COLUMN",
+            r => r.Measured && r.Misestimated && r.Unanalyzed,
+            r => $"Expected {N(r.Node.Rows)} rows from {Q(r.Name)} and found {N(r.Actual)}: {Q(r.Name)} has never been analyzed, so the plan counts with default guesses.", Analyze),
+        Read("stale-statistics", "postgres", Warning, "routine-vacuuming.html#VACUUM-FOR-STATISTICS",
+            r => r.Measured && r.Misestimated && r.Stale,
+            r => $"Expected {N(r.Node.Rows)} rows from {Q(r.Name)} and found {N(r.Actual)}: {N(r.Table!.Modified)} rows changed since its last ANALYZE, and autovacuum has not caught up.", Analyze),
+        Read("correlated-columns", "postgres", Info, "planner-stats.html#PLANNER-STATS-EXTENDED",
+            r => r.Measured && r.Misestimated && r.Correlated && !r.Unanalyzed && !r.Stale,
+            r => $"Expected {N(r.Node.Rows)} rows from {Q(r.Name)} and found {N(r.Actual)}: the plan treats {string.Join(", ", r.Related.Select(Q))} as unrelated and multiplies their odds.", Statistics),
+        Read("index-then-filter", "postgres", Warning, "indexes-multicolumn.html",
+            r => r.Measured && r.Indexed && r.Wasteful,
+            r => $"Found rows of {Q(r.Name)} through {Q(r.Node.Index)}, then threw away {N(r.Removed)} of them on {r.Node.Filter}: the index holds only part of the condition.", WiderIndex),
+        Read("index-only-heap-visits", "postgres", Info, "indexes-index-only-scans.html",
+            r => r.Measured && r.HeapVisits,
+            r => $"The index-only read of {Q(r.Name)} still checked the table {N(r.HeapFetches)} times: rows on pages changed since the last VACUUM have to be confirmed there.", Vacuum),
+        Read("hash-on-disk", "postgres", Warning, "using-explain.html#USING-EXPLAIN-ANALYZE",
+            r => r.Measured && r.HashSpill,
+            r => $"Hashed {Q(r.Name)} for the join in {N(r.Batches)} batches: the hash table did not fit in work_mem × hash_mem_multiplier, so part of it went to disk.",
+            (_, _) => Memory("Give the join more memory: raise work_mem for the transaction that runs it, or hash fewer rows.")),
+        new("sort-on-disk", "*", Warning, null, c => PlanSubjects.Sorts(c)
+            .Where(s => s.Node.OnDisk == true)
+            .Select(s => new PlanHint("The sort outgrew its memory and wrote to disk.", Table: s.Table?.Name, Step: s.Step,
+                Fix: Memory("An index that gives the rows in order avoids the sort; otherwise raise work_mem for the transaction that runs it.")))),
+        new("group-on-disk", "postgres", Warning, Manual + "runtime-config-resource.html#GUC-HASH-MEM-MULTIPLIER", c => Steps(c)
+            .Where(s => s.Node.Kind == StepKind.Group && s.Node.OnDisk == true)
+            .Select(s => new PlanHint("The grouping outgrew work_mem × hash_mem_multiplier and wrote to disk.", Step: s.At,
+                Fix: Memory("Give the grouping more memory: raise work_mem, or hash_mem_multiplier, for the transaction that runs it.")))),
+        new("jit-on-short-query", "postgres", Warning, Manual + "jit-decision.html", c => c.Plan?.Timing is { JitMs: { } jit, ExecutionMs: { } execution } && jit >= 0.2 * execution
+            ? [new PlanHint(
+                $"JIT compiled the query for {Ms(jit)} ms of its {Ms(execution)} ms: the estimated cost passed jit_above_cost, but the query is too short to win the time back.",
+                Fix: new HintFix("jit", "Turn JIT off for the app's connections with Options=-c jit=off in the connection string, or raise jit_above_cost so short queries skip it."))]
+            : []),
+        new("planning-heavy", "postgres", Info, Manual + "sql-prepare.html", c => c.Plan?.Timing is { PlanningMs: { } planning, ExecutionMs: { } execution } && planning >= 5 && planning >= 2 * execution
+            ? [new PlanHint(
+                $"Planning took {Ms(planning)} ms and running {Ms(execution)} ms: the planner redoes that work every time this query gets a new plan.",
+                Fix: c.Prepares ? null : new HintFix("prepare", "Let Npgsql prepare the statements it runs often: with Max Auto Prepare in the connection string, each connection plans this query once and reuses the plan."))]
+            : []),
     ];
 
     /// <summary>What the rules find in a query the database was asked about.</summary>
@@ -205,6 +265,35 @@ internal static class PlanRules
         read.Table is not { } table ? null
         : new HintFix("analyze", "Gather fresh statistics on the table, so the plan counts rows right.", Sql: $"ANALYZE {Q(table.Schema)}.{Q(table.Name)};");
 
+    // The advisor counts the index as serving, since it looks up some of the columns: the fix is one with all of them.
+    private static HintFix? WiderIndex(ReadSubject read, PlanContext context) =>
+        read.Advice is { } advice ? IndexFix(advice, context)
+        : read.Table is { } table && table.Indexes.FirstOrDefault(i => i.Name == read.Node.Index) is { } used && !read.Wanted.All(c => used.Columns.Contains(c.Name))
+            ? IndexFix(IndexAdvisor.Write(table, read.Wanted), context)
+            : null;
+
+    private static HintFix? Statistics(ReadSubject read, PlanContext context)
+    {
+        var table = read.Table!;
+        var name = $"{table.Name}_{string.Join("_", read.Related)}_stats";
+        var create = $"CREATE STATISTICS {Q(name[..Math.Min(name.Length, 63)])} (dependencies, mcv) ON {string.Join(", ", read.Related.Select(Q))} FROM {Q(table.Schema)}.{Q(table.Name)};";
+        return new HintFix(
+            "statistics",
+            "Tell the planner the columns are related, then gather statistics again. The EF Core model cannot declare it: add it to a migration with migrationBuilder.Sql.",
+            $"migrationBuilder.Sql(\"\"\"{create}\"\"\");",
+            $"{create}\nANALYZE {Q(table.Schema)}.{Q(table.Name)};");
+    }
+
+    private static HintFix? Vacuum(ReadSubject read, PlanContext context) =>
+        read.Table is not { } table ? null
+        : new HintFix("vacuum", "VACUUM marks the pages no write changed since, so an index-only read stops checking them in the table. Autovacuum does it in time; on a table that only grows, run it after loading.",
+            Sql: $"VACUUM (ANALYZE) {Q(table.Schema)}.{Q(table.Name)};");
+
+    private static HintFix Memory(string text) => new("work-mem", text);
+
+    private static IEnumerable<(int At, PlanStep Node)> Steps(PlanContext context) =>
+        context.Plan?.Steps.SelectMany(s => s.All()).Select((step, at) => (at, step)) ?? [];
+
     private static HintFix? DropIndex(IndexSubject subject) =>
         subject.Index.Unique || subject.Index.Primary ? null
         : new HintFix("drop-index", "Remove it, and its HasIndex in the model if it has one.", Sql: $"DROP INDEX {Q(subject.Table.Schema)}.{Q(subject.Index.Name)};");
@@ -227,4 +316,6 @@ internal static class PlanRules
     private static string Q(string? name) => $"\"{name}\"";
 
     private static string N(double? number) => (number ?? 0).ToString("#,##0.##", CultureInfo.InvariantCulture);
+
+    private static string Ms(double ms) => ms.ToString("#,##0.#", CultureInfo.InvariantCulture);
 }

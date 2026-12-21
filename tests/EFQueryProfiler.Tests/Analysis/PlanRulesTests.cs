@@ -388,6 +388,184 @@ public sealed class PlanRulesTests
         Assert.All(PlanRules.All.Where(r => r.Applies != "*"), r => Assert.StartsWith("https://www.postgresql.org/docs/current/", r.Docs));
     }
 
+    [Fact]
+    public void A_read_repeated_for_every_joined_row_without_an_index_is_counted_in_loops()
+    {
+        const string sql = """SELECT u."Id", p."Title" FROM "Users" AS u JOIN "Posts" AS p ON p."AuthorId" = u."Id" """;
+        Plan Join(PlanStep inner) => Measured(Plan(Step("Nested Loop", StepKind.Join, Ran(Scan("Users", rows: 500), 500), inner)));
+
+        var many = Run(sql, Join(Ran(Scan("Posts", rows: 2), 1_000, loops: 500)), Posts(50_000), Users(50_000));
+        var few = Run(sql, Join(Ran(Scan("Posts", rows: 2), 100, loops: 50)), Posts(50_000), Users(50_000));
+        var indexed = Run(sql, Join(Ran(Scan("Posts", Access.Index, 2, "IX_Posts_AuthorId"), 1_000, loops: 500)), Posts(50_000, Btree("IX_Posts_AuthorId", "AuthorId")), Users(50_000));
+
+        var loops = Assert.Single(many, f => f.Rule == "many-loops");
+        Assert.Equal("Read \"Posts\" 500 times, once for every row on the other side of the join, without an index.", loops.Message);
+        Assert.Equal("CREATE INDEX \"IX_Posts_AuthorId\" ON \"public\".\"Posts\" (\"AuthorId\");", loops.Fix!.Sql);
+        Assert.DoesNotContain(few, f => f.Rule == "many-loops");
+        Assert.DoesNotContain(indexed, f => f.Rule == "many-loops");
+    }
+
+    [Theory]
+    [InlineData(1, 49_999, "rows-thrown-away")]
+    [InlineData(1, 900, "")]
+    [InlineData(2_000, 15_000, "")]
+    public void A_measured_read_that_throws_away_most_of_what_it_reads_is_noted(double kept, double removed, string rules)
+    {
+        var found = Run(ByEmail, Measured(Plan(Ran(Scan("Users", rows: kept), kept, removed: removed))), Users(50_000));
+
+        Assert.Equal(rules, string.Join(" ", found.Where(f => f.Rule == "rows-thrown-away").Select(f => f.Rule)));
+        if (rules != "")
+        {
+            var thrown = found.Single(f => f.Rule == "rows-thrown-away");
+            Assert.Equal("Read 49,999 rows of \"Users\" only to throw them away, keeping 1.", thrown.Message);
+            Assert.Equal("CREATE INDEX \"IX_Users_Email\" ON \"public\".\"Users\" (\"Email\");", thrown.Fix!.Sql);
+        }
+    }
+
+    [Fact]
+    public void An_index_that_holds_part_of_the_condition_finds_rows_then_throws_them_away()
+    {
+        const string sql = """SELECT u."Id" FROM "Users" AS u WHERE u."Email" = @email AND u."Name" = @name""";
+        var table = Users(50_000, Btree("IX_Users_Email", "Email"));
+        var step = Scan("Users", Access.Index, 1, "IX_Users_Email", filter: "(\"Name\" = 'x'::text)");
+
+        var wasteful = Run(sql, Measured(Plan(Ran(step, 1, removed: 20_000))), table);
+        var tight = Run(sql, Measured(Plan(Ran(step, 1, removed: 3))), table);
+
+        var found = Assert.Single(wasteful, f => f.Rule == "index-then-filter");
+        Assert.Equal("Found rows of \"Users\" through \"IX_Users_Email\", then threw away 20,000 of them on (\"Name\" = 'x'::text): the index holds only part of the condition.", found.Message);
+        Assert.Equal("CREATE INDEX \"IX_Users_Email_Name\" ON \"public\".\"Users\" (\"Email\", \"Name\");", found.Fix!.Sql);
+        Assert.DoesNotContain(wasteful, f => f.Rule == "rows-thrown-away");
+        Assert.DoesNotContain(tight, f => f.Rule == "index-then-filter");
+    }
+
+    [Theory]
+    [InlineData("analyzed", "misestimated-rows")]
+    [InlineData("unanalyzed", "misestimated-unanalyzed")]
+    [InlineData("stale", "stale-statistics")]
+    [InlineData("related", "correlated-columns misestimated-rows")]
+    [InlineData("related with statistics", "misestimated-rows")]
+    [InlineData("close", "")]
+    [InlineData("few", "")]
+    [InlineData("looped", "")]
+    [InlineData("limited", "")]
+    public void Estimates_far_from_the_measured_rows_say_why_the_count_was_wrong(string state, string rules)
+    {
+        var related = state.StartsWith("related", StringComparison.Ordinal);
+        var sql = related ? """SELECT u."Id" FROM "Users" AS u WHERE u."Email" = @email AND u."Name" = @name""" : ByEmail + (state == "limited" ? " LIMIT 10" : "");
+        var table = Users(50_000) with
+        {
+            Analyzed = state != "unanalyzed",
+            Modified = state == "stale" ? 9_000 : 10,
+            AnalyzeAfter = 5_050,
+            Statistics = state == "related with statistics" ? [new ExtendedStatistics("Users_stats", ["Email", "Name"])] : [],
+        };
+        // Few: twelve times apart, but on too few rows to matter. Looped: 5 rows in each of 1,000 loops, as estimated.
+        var read = state switch
+        {
+            "close" => Ran(Scan("Users", rows: 900), 1_000),
+            "few" => Ran(Scan("Users", rows: 5), 60),
+            "looped" => Ran(Scan("Users", rows: 5), 5_000, loops: 1_000),
+            _ => Ran(Scan("Users", rows: 5), 2_000),
+        };
+        var plan = Measured(state == "limited" ? Plan(Step("Limit", StepKind.Limit, read)) : Plan(read));
+
+        var all = Run(sql, plan, table);
+        var found = all.Where(f => f.Rule is "misestimated-rows" or "misestimated-unanalyzed" or "stale-statistics" or "correlated-columns").ToList();
+
+        Assert.Equal(rules.Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(), found.Select(f => f.Rule).Order());
+        var messages = found.ToDictionary(f => f.Rule, f => f.Message);
+        if (state == "analyzed")
+            Assert.Equal("Expected 5 rows per loop from \"Users\" and found 2,000: a plan built on the wrong count can pick the wrong way to read and join.", messages["misestimated-rows"]);
+        // Said once: the measured count already tells it was never analyzed.
+        Assert.DoesNotContain(all, f => f.Rule == "never-analyzed");
+        if (state == "stale")
+            Assert.Equal("Expected 5 rows from \"Users\" and found 2,000: 9,000 rows changed since its last ANALYZE, and autovacuum has not caught up.", messages["stale-statistics"]);
+        if (state == "related")
+        {
+            var correlated = found.Single(f => f.Rule == "correlated-columns");
+            Assert.Equal("Expected 5 rows from \"Users\" and found 2,000: the plan treats \"Email\", \"Name\" as unrelated and multiplies their odds.", correlated.Message);
+            Assert.Equal(
+                "migrationBuilder.Sql(\"\"\"CREATE STATISTICS \"Users_Email_Name_stats\" (dependencies, mcv) ON \"Email\", \"Name\" FROM \"public\".\"Users\";\"\"\");",
+                correlated.Fix!.Code);
+            Assert.EndsWith("\nANALYZE \"public\".\"Users\";", correlated.Fix.Sql);
+        }
+    }
+
+    [Theory]
+    [InlineData(5_000, 6_000, true)]
+    [InlineData(900, 1_000, false)]
+    [InlineData(5_000, 100_000, false)]
+    public void An_index_only_read_that_still_visits_the_table_asks_for_vacuum(double fetches, double rows, bool noted)
+    {
+        var step = Scan("Users", Access.IndexOnly, rows, "IX_Users_Email");
+
+        var found = Run("""SELECT u."Email" FROM "Users" AS u WHERE u."Email" > @email""", Measured(Plan(Ran(step, rows, heap: fetches))), Users(500_000, Btree("IX_Users_Email", "Email")));
+
+        var visits = found.Where(f => f.Rule == "index-only-heap-visits").ToList();
+        Assert.Equal(noted, visits.Count == 1);
+        if (noted)
+        {
+            Assert.Equal("The index-only read of \"Users\" still checked the table 5,000 times: rows on pages changed since the last VACUUM have to be confirmed there.", visits[0].Message);
+            Assert.Equal("VACUUM (ANALYZE) \"public\".\"Users\";", visits[0].Fix!.Sql);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sorts_hashes_and_groups_that_outgrow_their_memory_are_noted(bool spill)
+    {
+        const string sql = """SELECT p."AuthorId", count(*) FROM "Posts" AS p JOIN "Users" AS u ON u."Id" = p."AuthorId" GROUP BY p."AuthorId" ORDER BY p."AuthorId" """;
+        var hash = Step("Hash", StepKind.Other, Ran(Scan("Users", rows: 50_000), 50_000)) with { Batches = spill ? 8 : 1 };
+        var join = Step("Hash Join", StepKind.Join, Ran(Scan("Posts", rows: 50_000), 50_000), hash);
+        var group = Step("HashAggregate", StepKind.Group, join) with { OnDisk = spill ? true : null };
+        var plan = Measured(Plan(Step("Sort", StepKind.Sort, group) with { OnDisk = spill ? true : null }));
+
+        var found = Run(sql, plan, Posts(50_000), Users(50_000)).Where(f => f.Fix?.Kind == "work-mem").ToList();
+
+        Assert.Equal(spill ? ["group-on-disk", "hash-on-disk", "sort-on-disk"] : [], found.Select(f => f.Rule).Order());
+        if (spill)
+            Assert.Equal("Hashed \"Users\" for the join in 8 batches: the hash table did not fit in work_mem × hash_mem_multiplier, so part of it went to disk.", found.Single(f => f.Rule == "hash-on-disk").Message);
+    }
+
+    [Fact]
+    public void A_hash_that_spills_is_charged_to_the_read_it_hashes_not_to_one_under_a_join()
+    {
+        const string sql = """SELECT u."Id" FROM "Users" AS u JOIN "Posts" AS p ON p."AuthorId" = u."Id" """;
+        var loop = Step("Nested Loop", StepKind.Join, Ran(Scan("Users", rows: 10), 10), Ran(Scan("Posts", Access.Index, 2, "IX_Posts_AuthorId"), 20, loops: 10));
+        var plan = Measured(Plan(Step("Hash", StepKind.Other, loop) with { Batches = 8 }));
+
+        var found = Run(sql, plan, Posts(50_000, Btree("IX_Posts_AuthorId", "AuthorId")), Users(50_000));
+
+        Assert.DoesNotContain(found, f => f.Rule == "hash-on-disk");
+    }
+
+    [Theory]
+    [InlineData(30.0, 100, 1, "jit-on-short-query")]
+    [InlineData(10.0, 100, 1, "")]
+    [InlineData(null, 3, 12, "planning-heavy")]
+    [InlineData(null, 1, 4, "")]
+    [InlineData(null, 10, 12, "")]
+    public void Jit_or_planning_that_outweighs_the_run_is_noted(double? jit, double execution, double planning, string rules)
+    {
+        var plan = Measured(Plan(Ran(Scan("Users", Access.Index, 1, "IX_Users_Email"), 1)), new PlanTiming(planning, execution, jit));
+
+        var found = Run(ByEmail, plan, Users(50_000, Btree("IX_Users_Email", "Email")));
+        var prepared = Run(ByEmail, plan, Users(50_000, Btree("IX_Users_Email", "Email")), prepares: true);
+
+        Assert.Equal(rules, string.Join(" ", found.Where(f => f.Rule is "jit-on-short-query" or "planning-heavy").Select(f => f.Rule)));
+        if (rules == "jit-on-short-query")
+            Assert.Equal("JIT compiled the query for 30 ms of its 100 ms: the estimated cost passed jit_above_cost, but the query is too short to win the time back.", found.Single(f => f.Rule == rules).Message);
+        if (rules == "planning-heavy")
+        {
+            var heavy = found.Single(f => f.Rule == rules);
+            Assert.Equal("Planning took 12 ms and running 3 ms: the planner redoes that work every time this query gets a new plan.", heavy.Message);
+            Assert.Equal("prepare", heavy.Fix!.Kind);
+            Assert.Null(prepared.Single(f => f.Rule == rules).Fix);
+        }
+    }
+
     private static ImmutableArray<Finding> Run(
         string sql, Plan plan, CatalogTable table, CatalogTable? other = null, Version? version = null, (string Name, object? Value) values = default, bool prepares = false, IModel? model = null)
     {
@@ -412,6 +590,11 @@ public sealed class PlanRulesTests
         new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost").Options).Model;
 
     private static Plan Plan(params PlanStep[] steps) => new("postgres", "18.0", false, false, false, null, [.. steps], "[]");
+
+    private static Plan Measured(Plan plan, PlanTiming? timing = null) => plan with { Measured = true, Timing = timing };
+
+    private static PlanStep Ran(PlanStep step, double rows, double loops = 1, double? removed = null, double? heap = null) =>
+        step with { Measured = new MeasuredStep(rows, loops, 1, removed, heap) };
 
     private static PlanStep Step(string label, StepKind kind, params PlanStep[] children) => new(label, kind) { Children = [.. children] };
 

@@ -21,7 +21,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public IModel? Model { get; init; }
     public string? Provider { get; init; }
 
-    public QueryRecord ToQueryRecord(string id, string? operationId = null) => new()
+    public QueryRecord ToQueryRecord(string id, string? operationId = null, bool measurable = false) => new()
     {
         Id = id,
         OpId = operationId,
@@ -33,7 +33,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         Model = Model,
         Provider = Provider,
         // Only PostgreSQL's plans are read for now; another provider's queries offer no Explain.
-        Database = Context is not null && HintAnalyzer.Engine(Provider) == "postgres" ? new DatabaseReference(Context.Name, "postgres", Measurable: false) : null,
+        Database = Context is not null && HintAnalyzer.Engine(Provider) == "postgres" ? new DatabaseReference(Context.Name, "postgres", measurable) : null,
         ListSizes = Text.ListSizes,
         Fingerprint = Text.Fingerprint,
         DuplicateKey = Text.DuplicateKey,

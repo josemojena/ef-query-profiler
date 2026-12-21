@@ -5,6 +5,7 @@ using System.Globalization;
 using EFQueryProfiler.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EFQueryProfiler.Analysis;
 
@@ -27,10 +28,11 @@ internal readonly record struct Analyzed(QueryAnalysis? Analysis, Refusal? Refus
 /// Asks PostgreSQL for the plan of a recorded query, on a connection of its own: a copy of the one
 /// the app's DbContext would open, never the app's. Each question runs in a read-only transaction
 /// with time limits, and is rolled back. It goes through ADO.NET, not EF Core, so no profile records it.
+/// Measuring runs the read for real, and only with <see cref="QueryProfilerOptions.MeasurePlans"/>.
 /// </summary>
-internal sealed class QueryExplainer(IServiceScopeFactory scopes)
+internal sealed class QueryExplainer(IServiceScopeFactory scopes, IOptions<QueryProfilerOptions> options)
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
     private readonly ConcurrentDictionary<Type, Version> _versions = new();
 
     public async Task<Analyzed> AnalyzeAsync(QueryRecord query, bool measure, CancellationToken cancellationToken)
@@ -48,10 +50,10 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
             await connection.OpenAsync(timeout.Token);
             var version = await VersionAsync(connection, contextType, timeout.Token);
             var sql = HintAnalyzer.Read(query.Sql);
-            var choice = measure
-                ? new NoPlan(NoPlanProblem.NotMeasurable, "Measuring runs the query, and it is off: Explain plan estimates without running it.")
-                : ExplainStatement.Build(query, version);
-            var (plan, tables) = await InspectAsync(connection, choice.Request, version, sql, timeout.Token);
+            var choice = !measure ? ExplainStatement.Build(query, version)
+                : options.Value.MeasurePlans ? ExplainStatement.Measure(query, version)
+                : new NoPlan(NoPlanProblem.NotMeasurable, "Measuring runs the query, and it is off: Explain plan estimates without running it. MeasurePlans turns it on, for a database you can throw away.");
+            var (plan, tables) = await InspectAsync(connection, choice.Request, measure, version, sql, timeout.Token);
             ImmutableArray<Finding> findings = sql is null
                 ? []
                 : [
@@ -108,8 +110,9 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
     // The plan, then the catalog of the tables the SQL names and the plan reads, in one read-only
     // transaction. A generic plan comes from a prepared statement, not from EXPLAIN (GENERIC_PLAN):
     // Npgsql binds every $n, and PostgreSQL folds bound values into the plan, so LIKE NULL plans as no rows at all.
+    // A measured read runs for real: READ ONLY refuses any write it would make, even from a function.
     private static async Task<(Plan? Plan, ImmutableArray<CatalogTable> Tables)> InspectAsync(
-        DbConnection connection, ExplainRequest? request, Version version, SqlQuery? sql, CancellationToken cancellationToken)
+        DbConnection connection, ExplainRequest? request, bool measure, Version version, SqlQuery? sql, CancellationToken cancellationToken)
     {
         var name = $"ef_query_profiler_{Guid.NewGuid():N}";
         var prepared = false;
@@ -118,7 +121,7 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             await RunAsync(
                 connection, transaction,
-                "SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '1s'"
+                $"SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '{(measure ? 10 : 5)}s'; SET LOCAL lock_timeout = '1s'"
                 + (request?.Generic == true ? "; SET LOCAL plan_cache_mode = force_generic_plan" : ""),
                 cancellationToken);
             Plan? plan = null;
@@ -132,12 +135,12 @@ internal sealed class QueryExplainer(IServiceScopeFactory scopes)
                     explain = $"EXPLAIN (FORMAT JSON) EXECUTE {name}({string.Join(", ", Enumerable.Repeat("NULL", request.Unbound))})";
                 }
                 else
-                    explain = $"EXPLAIN (FORMAT JSON) {request.Sql}";
+                    explain = measure ? $"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {request.Sql}" : $"EXPLAIN (FORMAT JSON) {request.Sql}";
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = explain;
                 var json = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) ?? "[]";
-                plan = new Plan("postgres", Text(version), false, request.Generic, request.Approximate, null, PostgresPlan.Read(json), json.Trim());
+                plan = new Plan("postgres", Text(version), measure, request.Generic, request.Approximate, measure ? PostgresPlan.Timing(json) : null, PostgresPlan.Read(json), json.Trim());
             }
             IEnumerable<string> names =
             [

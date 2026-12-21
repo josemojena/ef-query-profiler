@@ -23,7 +23,7 @@ public sealed class RuleInventoryTests
     [Fact]
     public void Every_rule_that_asks_the_database_is_in_the_catalog_with_the_engine_the_inventory_gives()
     {
-        var listed = Rows.Where(r => r.Stage == "16").Select(r => (r.Rule, r.Here)).Order();
+        var listed = Rows.Where(r => r.Stage is "16" or "17").Select(r => (r.Rule, r.Here)).Order();
         var catalog = PlanRules.All.Select(r => (r.Id, r.Applies)).Order();
 
         Assert.Equal(catalog, listed);
@@ -32,6 +32,7 @@ public sealed class RuleInventoryTests
     [Theory]
     [InlineData("15", typeof(HintRulesTests))]
     [InlineData("16", typeof(PlanRulesTests))]
+    [InlineData("17", typeof(PlanRulesTests))]
     public void Every_rule_names_a_positive_and_a_negative_test_that_exist(string stage, Type tests)
     {
         var names = tests.GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -49,9 +50,9 @@ public sealed class RuleInventoryTests
     [Fact]
     public void Every_rule_left_for_later_says_why_and_when()
     {
-        Assert.All(Rows.Where(r => r.Stage is not ("15" or "16")), row =>
+        Assert.All(Rows.Where(r => r.Stage is not ("15" or "16" or "17")), row =>
         {
-            Assert.Contains(row.Stage, (string[])["17", "20"]);
+            Assert.Equal("20", row.Stage);
             Assert.Equal(("—", "—", "—"), (row.Here, row.Positive, row.Negative));
             Assert.NotEmpty(row.Notes);
         });

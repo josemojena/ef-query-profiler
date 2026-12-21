@@ -27,6 +27,14 @@ public sealed class QueryProfilerOptions
     /// </summary>
     public bool CaptureOrigin { get; set; } = true;
 
+    /// <summary>
+    /// Lets the panel measure a recorded read: it runs it again with EXPLAIN ANALYZE, inside a
+    /// read-only transaction that is rolled back. The query still runs, reads its rows and takes
+    /// time and locks, so turn this on only against a database you can throw away, such as a
+    /// container with test data. Off by default.
+    /// </summary>
+    public bool MeasurePlans { get; set; }
+
     internal TextWriter Output { get; set; } = Console.Out;
 }
 

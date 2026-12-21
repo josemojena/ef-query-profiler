@@ -76,6 +76,7 @@ builder.Services.AddQueryProfiler(options =>
 | `NPlusOneThreshold` | `5`          | How many runs of the same statement in one request count as an N+1 |
 | `Log`               | `false`      | One line per request in the terminal; `EF_QUERY_PROFILER_LOG=1` also turns it on |
 | `CaptureOrigin`     | `true`       | Finds the line of your code behind each query, about 40 µs a query |
+| `MeasurePlans`      | `false`      | Lets the panel run a read again with `EXPLAIN ANALYZE` to measure it; only for a database you can throw away |
 
 The app checks the options when it starts, and an invalid value stops it with a clear message.
 
@@ -100,6 +101,12 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
   profile recorded: the panel cannot send SQL of its own. `EXPLAIN` estimates without running the
   query. It runs on a connection of its own, made from your DbContext's, in a read-only
   transaction with a 5-second limit that is rolled back, and no profile records it.
+- Measure it runs the query for real: `EXPLAIN ANALYZE` reads its rows and takes their time and
+  locks. It is off unless you set `MeasurePlans`, and then it runs only reads without
+  `FOR UPDATE` or `FOR SHARE`, with the values your app sent (`EnableSensitiveDataLogging()`), in
+  a read-only transaction with a 10-second limit that is rolled back. Read-only means a function
+  that writes, such as `nextval()`, fails instead of writing. Turn it on only against a test
+  database, such as a container with sample data.
 
 ## Requirements
 

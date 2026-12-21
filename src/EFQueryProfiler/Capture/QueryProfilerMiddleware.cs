@@ -47,6 +47,7 @@ internal sealed class QueryProfilerMiddleware(
         var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time)
         {
             ParentToken = request.Headers[ParentHeader] is [{ } parent] && IsToken(parent) ? parent : null,
+            Measures = _options.MeasurePlans,
         };
         if (!active.TryAdd(recorder))
         {

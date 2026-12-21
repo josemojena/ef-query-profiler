@@ -33,6 +33,9 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     public long StartedAt { get; } = time.GetUtcNow().ToUnixTimeMilliseconds();
     public string? ParentToken { get; init; }
 
+    /// <summary>The panel may run the profile's reads again to measure them: <see cref="QueryProfilerOptions.MeasurePlans"/>.</summary>
+    public bool Measures { get; init; }
+
     public static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
 
     public double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
@@ -226,7 +229,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     {
         var durationMs = ElapsedMs;
         var (commands, operations, unrecorded) = Close();
-        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", OperationId(command.Operation))).ToImmutableArray();
+        var queries = commands.Select((command, i) => command.ToQueryRecord($"q_{i + 1}", OperationId(command.Operation), Measures)).ToImmutableArray();
         var operationRecords = operations
             .Select((operation, index) => operation.ToRecord(OperationId(index)!, [.. queries.Where(q => q.OpId == OperationId(index))]))
             .ToImmutableArray();

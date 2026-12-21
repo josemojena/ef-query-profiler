@@ -81,6 +81,39 @@ internal sealed record ReadSubject(int Step, PlanStep Node, CatalogTable? Table,
     public (CatalogIndex Index, KeyMisfit Key)? Misfit { get; init; }
     public CatalogIndex? BuriedIn { get; init; }
     public (string Column, string? Type, CatalogIndex? Leading)? Like { get; init; }
+
+    public bool Indexed => Node.Access is Access.Index or Access.IndexOnly or Access.Unique;
+    public bool Covering => Node.Access == Access.IndexOnly;
+    public bool ManyLoops => Node.Measured is { Loops: >= PlanRules.ManyLoops };
+
+    /// <summary>Rows it read and threw away, over every loop.</summary>
+    public double Removed => Node.Measured?.RemovedByFilter ?? 0;
+
+    /// <summary>It threw away far more rows than it kept.</summary>
+    public bool Wasteful => Removed >= PlanRules.WastedRows && Removed >= PlanRules.Waste * Math.Max(Node.Measured?.Rows ?? 0, 1);
+
+    /// <summary>Rows it found per loop: estimates are per loop, and what ran is measured over every loop.</summary>
+    public double? Actual => Node.Measured is { Loops: > 0 } measured ? measured.Rows / measured.Loops : null;
+
+    /// <summary>A LIMIT, a semi or anti join or a merge join stopped it before it read all it would.</summary>
+    public bool StopsEarly { get; init; }
+
+    public bool Misestimated =>
+        Actual is { } actual && Node.Rows is { } estimated && !StopsEarly
+        && Math.Max(actual / Math.Max(estimated, 1), estimated / Math.Max(actual, 1)) >= PlanRules.Misestimate
+        && Math.Max(actual, estimated) >= PlanRules.SmallTable / 10;
+
+    /// <summary>Columns of the table it filters on with =, which no extended statistics tie together.</summary>
+    public ImmutableArray<string> Related { get; init; } = [];
+
+    public bool Correlated => Related.Length >= 2;
+    public double HeapFetches => Node.Measured?.HeapFetches ?? 0;
+    public bool HeapVisits => Covering && HeapFetches >= 1000 && HeapFetches >= 0.1 * (Node.Measured?.Rows ?? 0);
+
+    /// <summary>The batches of the hash it feeds: more than one went to disk.</summary>
+    public double? Batches { get; init; }
+
+    public bool HashSpill => Batches > 1;
 }
 
 /// <summary>A sort step of the plan, with the index that would give its rows already in order.</summary>
@@ -123,6 +156,8 @@ internal static class PlanSubjects
             var read = new ReadSubject(at, step, table, name)
             {
                 Inner = inner,
+                StopsEarly = StopsEarly(step, parents, context, steps),
+                Batches = HashBatches(step, parents),
                 Limited = context.Limited,
                 Write = context.Writes,
                 WithoutValues = plan.Generic || plan.Approximate,
@@ -139,6 +174,7 @@ internal static class PlanSubjects
             var advice = IndexAdvisor.Advise(input);
             yield return read with
             {
+                Related = Related(context, table),
                 Wanted = wanted,
                 Advice = advice,
                 Served = !wanted.IsEmpty && advice is null,
@@ -219,6 +255,48 @@ internal static class PlanSubjects
             child = parent;
         }
         return false;
+    }
+
+    private static bool StopsEarly(PlanStep step, Dictionary<PlanStep, PlanStep> parents, PlanContext context, List<PlanStep> steps)
+    {
+        if (context.Limited && !steps.Any(s => s.Kind == StepKind.Limit))
+            return true;
+        var child = step;
+        while (parents.TryGetValue(child, out var parent))
+        {
+            if (parent.Kind == StepKind.Limit || parent.Label.Contains("Semi", StringComparison.OrdinalIgnoreCase) || parent.Label.Contains("Anti", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (parent.Label.StartsWith("Merge", StringComparison.OrdinalIgnoreCase) && parent.Kind == StepKind.Join && parent.Children.IndexOf(child, ReferenceEqualityComparer.Instance) > 0)
+                return true;
+            child = parent;
+        }
+        return false;
+    }
+
+    // The hash a read feeds, before any join: its batches say whether it went to disk.
+    private static double? HashBatches(PlanStep step, Dictionary<PlanStep, PlanStep> parents)
+    {
+        for (var child = step; parents.TryGetValue(child, out var parent); child = parent)
+        {
+            if (parent.Kind == StepKind.Join)
+                return null;
+            if (parent.Label == "Hash")
+                return parent.Batches;
+        }
+        return null;
+    }
+
+    // Equality filters on several columns of the table, which the planner takes for independent
+    // unless extended statistics cover two of them.
+    private static ImmutableArray<string> Related(PlanContext context, CatalogTable table)
+    {
+        var columns = context.Sql.Blocks.SelectMany(b => b.Conditions)
+            .Where(c => c is { Kind: ConditionKind.Equality, Alternative: false, Clause: SqlClause.Where } && c.Value.Kind != OperandKind.Column && c.Column.Table == table.Name)
+            .Select(c => c.Column.Name)
+            .Distinct()
+            .ToList();
+        var covered = table.Statistics.Any(s => columns.Count(s.Columns.Contains) >= 2);
+        return columns.Count >= 2 && !covered ? [.. columns] : [];
     }
 
     // A filter on another table makes its rows few, and this table is reached through the join.

@@ -6,7 +6,8 @@ using Samples.Shared.Users;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
-builder.Services.AddQueryProfiler();
+// The sample's database is the compose container with test data, which may be thrown away: measuring runs the query.
+builder.Services.AddQueryProfiler(options => options.MeasurePlans = true);
 // For samples/SpaClient run with `npm run dev:direct`, which calls this API from its own origin.
 builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
     policy.WithOrigins("http://localhost:5180").WithQueryProfilerHeaders()));

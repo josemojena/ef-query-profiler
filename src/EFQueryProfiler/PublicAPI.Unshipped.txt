@@ -7,6 +7,8 @@ EFQueryProfiler.QueryProfilerOptions.CaptureOrigin.get -> bool
 EFQueryProfiler.QueryProfilerOptions.CaptureOrigin.set -> void
 EFQueryProfiler.QueryProfilerOptions.Log.get -> bool
 EFQueryProfiler.QueryProfilerOptions.Log.set -> void
+EFQueryProfiler.QueryProfilerOptions.MeasurePlans.get -> bool
+EFQueryProfiler.QueryProfilerOptions.MeasurePlans.set -> void
 EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.get -> int
 EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.set -> void
 EFQueryProfiler.QueryProfilerOptions.QueryProfilerOptions() -> void

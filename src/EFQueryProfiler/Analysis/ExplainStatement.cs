@@ -65,6 +65,29 @@ internal static partial class ExplainStatement
             $"Its parameters' values are hidden, and PostgreSQL {server.Major} cannot plan without them: PostgreSQL 12 and later can, and EnableSensitiveDataLogging() shows the values.");
     }
 
+    /// <summary>
+    /// What to run with EXPLAIN ANALYZE: a read with the values the app sent. A write would change
+    /// the data, a locking read would hold its rows, and stand-ins for hidden values measure another query.
+    /// </summary>
+    public static Choice Measure(QueryRecord query, Version server)
+    {
+        var choice = Build(query, server);
+        if (choice.Request is not { } request)
+            return choice;
+        var words = SqlTokenizer.Tokenize(query.Sql).Where(t => t.Kind == SqlTokenKind.Word).Select(t => t.Value.ToUpperInvariant()).ToList();
+        if (Locks(words))
+            return new NoPlan(NoPlanProblem.NotMeasurable, "A locking read is not run to measure it: it would hold its rows' locks while it runs.");
+        if (!Reads.Contains(words[0]) || words.Any(Writes.Contains))
+            return new NoPlan(NoPlanProblem.NotMeasurable, "Only reads are run to measure them: running a write would change the data.");
+        if (request.Generic || request.Approximate)
+            return new NoPlan(NoPlanProblem.NotMeasurable, "Measuring runs the query with the values the app sent, and they were not recorded whole: EnableSensitiveDataLogging() records them.");
+        return request;
+    }
+
+    // FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE and FOR KEY SHARE.
+    private static bool Locks(List<string> words) =>
+        words.Index().Any(w => w.Item == "FOR" && words.Skip(w.Index + 1).Take(3).Any(next => next is "UPDATE" or "SHARE"));
+
     private static int Statements(List<SqlToken> tokens)
     {
         var count = 0;
