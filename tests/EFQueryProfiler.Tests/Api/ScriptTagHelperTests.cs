@@ -17,7 +17,7 @@ public sealed class ScriptTagHelperTests
     public void A_recorded_page_gets_the_bar_under_its_path_base_and_base_path()
     {
         using var services = Services();
-        services.GetRequiredService<ProfileContext>().Current = Recorders.Create();
+        using var _ = services.GetRequiredService<ProfileContext>().Enter(Recorders.Create());
 
         Assert.Equal("""<script src="/app/debug/sql/toolbar.js"></script>""", Render(services, "/app"));
     }

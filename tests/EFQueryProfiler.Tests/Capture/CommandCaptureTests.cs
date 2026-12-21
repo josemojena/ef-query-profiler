@@ -6,7 +6,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -226,8 +229,14 @@ public sealed class CommandCaptureTests(PostgresFixture postgres)
     public async Task Capture_stops_when_the_observer_is_disposed()
     {
         var recorder = Recorders.Create();
-        var profiles = new ProfileContext { Current = recorder };
-        var observer = new EfCoreCommandObserver(profiles, new ProfileLimits(), new SourceOrigin(AppContext.BaseDirectory, captureStacks: false), NullLogger<EfCoreCommandObserver>.Instance);
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { ContentRootPath = AppContext.BaseDirectory })
+            .AddQueryProfiler(options => options.CaptureOrigin = false)
+            .BuildServiceProvider();
+        using var _ = services.GetRequiredService<ProfileContext>().Enter(recorder);
+        var observer = services.GetRequiredService<EfCoreCommandObserver>();
         await using var db = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(postgres.ConnectionString).Options);
 

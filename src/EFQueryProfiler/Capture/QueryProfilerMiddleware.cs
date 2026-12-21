@@ -1,6 +1,4 @@
-using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Api;
-using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -10,10 +8,9 @@ namespace EFQueryProfiler.Capture;
 internal sealed class QueryProfilerMiddleware(
     RequestDelegate next,
     ProfileContext profiles,
-    ProfileHistory history,
+    ProfileKeeper keeper,
     ProfileLimits limits,
     ActiveProfiles active,
-    ProfileTerminal terminal,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
 {
@@ -75,8 +72,7 @@ internal sealed class QueryProfilerMiddleware(
             return Task.CompletedTask;
         });
 
-        var previous = profiles.Current;
-        profiles.Current = recorder;
+        var entered = profiles.Enter(recorder);
         var outcome = ProfileOutcome.Failed;
         try
         {
@@ -90,14 +86,10 @@ internal sealed class QueryProfilerMiddleware(
         }
         finally
         {
-            profiles.Current = previous;
+            entered.Dispose();
             var profile = recorder.Complete(context, outcome);
             if (!IsAsset(profile, context.Response))
-            {
-                profile = profile with { Warnings = ProfileAnalyzer.Analyze(profile, _options) };
-                history.Add(profile);
-                terminal.Write(profile);
-            }
+                keeper.Keep(profile);
         }
     }
 

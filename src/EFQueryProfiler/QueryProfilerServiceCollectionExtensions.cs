@@ -3,6 +3,7 @@ using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -16,8 +17,9 @@ public static class QueryProfilerServiceCollectionExtensions
     extension(IServiceCollection services)
     {
         /// <summary>
-        /// Adds the profiler's services. Nothing is recorded until <c>app.UseQueryProfiler()</c>,
-        /// and then only in Development. The options are checked when the app starts.
+        /// Adds the profiler's services. Nothing is recorded until <c>app.UseQueryProfiler()</c>, or
+        /// <c>host.UseQueryProfiler()</c> in a console app, and then only in Development. The options
+        /// are checked when the app starts.
         /// </summary>
         public IServiceCollection AddQueryProfiler(Action<QueryProfilerOptions>? configure = null)
         {
@@ -39,6 +41,10 @@ public static class QueryProfilerServiceCollectionExtensions
                 provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
             services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
+            services.TryAddSingleton<ProfileKeeper>();
+            services.TryAddSingleton<OutsideProfiles>();
+            services.TryAddSingleton<ProfileTasks>();
+            services.TryAddEnumerable(ServiceDescriptor.Transient<IStartupFilter, RequestClaim>());
             services.TryAddSingleton<QueryExplainer>();
             services.TryAddSingleton<SessionAnalyzer>();
             return services;

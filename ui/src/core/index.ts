@@ -1,7 +1,7 @@
 // The JSON the .NET profiler serves, written to match src/EFQueryProfiler/Storage/Profile.cs and
 // Api/ApiModels.cs. It stands where query-profiler's Node core was, so the UI compiles against it.
 
-/** .NET sends "document" and "api"; the other kinds come with background profiles. */
+/** .NET sends all but "data" and "action", which only React Router's server code makes. */
 export type ProfileKind =
   | "document"
   | "data"

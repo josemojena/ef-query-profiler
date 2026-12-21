@@ -15,6 +15,13 @@ internal sealed class ProfileHistory(ProfileLimits limits, ProfileEvents events)
         {
             _newestFirst.Insert(0, (profile, bytes));
             _bytes += bytes;
+            if (profile.Kind == ProfileKind.Background
+                && _newestFirst.FindLastIndex(entry => entry.Profile.Kind == ProfileKind.Background) is var oldest and >= 0
+                && _newestFirst.Count(entry => entry.Profile.Kind == ProfileKind.Background) > limits.BackgroundProfiles)
+            {
+                _bytes -= _newestFirst[oldest].Bytes;
+                _newestFirst.RemoveAt(oldest);
+            }
             while (_newestFirst.Count > 1 && (_newestFirst.Count > limits.Profiles || _bytes > limits.Bytes))
             {
                 _bytes -= _newestFirst[^1].Bytes;

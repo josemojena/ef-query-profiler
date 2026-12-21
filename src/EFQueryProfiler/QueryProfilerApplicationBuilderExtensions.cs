@@ -27,20 +27,13 @@ public static class QueryProfilerApplicationBuilderExtensions
         public IApplicationBuilder UseQueryProfiler()
         {
             var services = app.ApplicationServices;
-            if (services.GetService<ProfileHistory>() is null)
-                throw new InvalidOperationException(
-                    "Unable to find the query profiler services. Call services.AddQueryProfiler() before app.UseQueryProfiler().");
-
-            var environment = services.GetRequiredService<IHostEnvironment>();
-            var configuration = services.GetRequiredService<IConfiguration>();
-            if (!environment.IsDevelopment() || configuration["EF_QUERY_PROFILER_DISABLED"] == "1")
+            if (!QueryProfilerStart.TryStart(services))
                 return app;
 
             if (app is not IEndpointRouteBuilder endpoints)
                 throw new InvalidOperationException(
                     "app.UseQueryProfiler() needs the WebApplication from WebApplication.CreateBuilder(args).Build().");
 
-            services.GetRequiredService<EfCoreCommandObserver>().Start();
             var basePath = services.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.BasePath;
             ProfilerApi.Map(endpoints, basePath);
             ProfilerPanel.Map(endpoints, basePath);
@@ -49,6 +42,18 @@ public static class QueryProfilerApplicationBuilderExtensions
                 services.GetRequiredService<ProfileTerminal>().WritePanel(
                     services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? []));
             return app.UseMiddleware<QueryProfilerMiddleware>();
+        }
+    }
+
+
+    // A WebApplication is also an IHost: without this, app.UseQueryProfiler() would not know which to call.
+    extension(WebApplication app)
+    {
+        /// <inheritdoc cref="UseQueryProfiler(IApplicationBuilder)"/>
+        public WebApplication UseQueryProfiler()
+        {
+            ((IApplicationBuilder)app).UseQueryProfiler();
+            return app;
         }
     }
 }

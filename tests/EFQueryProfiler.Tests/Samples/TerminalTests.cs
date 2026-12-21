@@ -15,11 +15,13 @@ public sealed class TerminalTests(PostgresFixture postgres)
         var (output, _) = await RunAsync(log: "1", "/lab/nplus1", "/lab/fixed");
 
         var lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.True(lines.Length == 3, output);
-        Assert.Matches(@"^\[ef-query-profiler\] GET /lab/nplus1 200 · 7 queries · [\d.]+ ms in db · 7 operations · 1 warning · [\d.]+ ms · [0-9a-f]{6}$", lines[0]);
+        Assert.True(lines.Length == 4, output);
+        // The sample migrates and seeds before it listens.
+        Assert.Matches(@"^\[ef-query-profiler\] startup MinimalApi · \d+ queries · [\d.]+ ms in db · \d+ operations · [\d.]+ ms · [0-9a-f]{6}$", lines[0]);
+        Assert.Matches(@"^\[ef-query-profiler\] GET /lab/nplus1 200 · 7 queries · [\d.]+ ms in db · 7 operations · 1 warning · [\d.]+ ms · [0-9a-f]{6}$", lines[1]);
         // Line 18 is the loop's query in samples/Shared/Lab/UserPostsQueries.cs.
-        Assert.Equal("  N+1        Posts.ToListAsync, 6 times  samples/Shared/Lab/UserPostsQueries.cs:18  → projection: 1 query instead of 7", lines[1]);
-        Assert.Matches(@"^\[ef-query-profiler\] GET /lab/fixed 200 · 1 query · [\d.]+ ms in db · 1 operation · [\d.]+ ms · [0-9a-f]{6}$", lines[2]);
+        Assert.Equal("  N+1        Posts.ToListAsync, 6 times  samples/Shared/Lab/UserPostsQueries.cs:18  → projection: 1 query instead of 7", lines[2]);
+        Assert.Matches(@"^\[ef-query-profiler\] GET /lab/fixed 200 · 1 query · [\d.]+ ms in db · 1 operation · [\d.]+ ms · [0-9a-f]{6}$", lines[3]);
     }
 
     [Fact]

@@ -34,9 +34,26 @@ public sealed class ProfileHistoryTests
         Assert.Equal(big.Token, Assert.Single(history.Snapshot()).Token);
     }
 
-    private static Profile ProfileWith(int queries)
+    [Fact]
+    public void Only_the_last_background_runs_are_kept_and_requests_stay()
+    {
+        var history = new ProfileHistory(new ProfileLimits(), new ProfileEvents(new ProfileLimits()));
+        var request = ProfileWith(queries: 0);
+        var bursts = Enumerable.Range(0, 21).Select(_ => ProfileWith(queries: 0, ProfileKind.Background)).ToList();
+
+        history.Add(request);
+        bursts.ForEach(history.Add);
+
+        var kept = history.Snapshot();
+        Assert.Equal(21, kept.Count);
+        Assert.Equal(request.Token, kept[^1].Token);
+        Assert.DoesNotContain(kept, p => p.Token == bursts[0].Token);
+    }
+
+    private static Profile ProfileWith(int queries, ProfileKind kind = ProfileKind.Api)
     {
         var recorder = Recorders.Create();
+        recorder.Kind = kind;
         for (var i = 0; i < queries; i++)
             recorder.Begin(Guid.NewGuid(), "SELECT 1");
         return recorder.Complete(new DefaultHttpContext(), ProfileOutcome.Completed);

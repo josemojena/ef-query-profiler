@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using EFQueryProfiler.Storage;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace EFQueryProfiler.Analysis;
 
@@ -7,9 +8,10 @@ internal static class ProfileAnalyzer
 {
     public static ImmutableArray<Warning> Analyze(Profile profile, QueryProfilerOptions options)
     {
-        // A failed attempt is left out, so the retry that follows is not taken for a repeat.
+        // A failed attempt is left out, so the retry that follows is not taken for a repeat. So is
+        // what Migrate() runs: it reads the history again once it holds the lock, which the app cannot change.
         var completed = profile.Queries
-            .Where(q => q.Outcome == QueryOutcome.Completed && !SqlShape.IsTransactionControl(q.Sql))
+            .Where(q => q.Outcome == QueryOutcome.Completed && q.Source != CommandSource.Migrations && !SqlShape.IsTransactionControl(q.Sql))
             .ToList();
         var warnings = ImmutableArray.CreateBuilder<Warning>();
 

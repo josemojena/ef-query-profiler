@@ -104,6 +104,14 @@ internal enum ProfileKind
 {
     [JsonStringEnumMemberName("document")] Document,
     [JsonStringEnumMemberName("api")] Api,
+    /// <summary>A process that never served: everything it did.</summary>
+    [JsonStringEnumMemberName("script")] Script,
+    /// <summary>What the app did before it served.</summary>
+    [JsonStringEnumMemberName("startup")] Startup,
+    /// <summary>One run of ProfileTaskAsync().</summary>
+    [JsonStringEnumMemberName("task")] Task,
+    /// <summary>Queries outside any request, until a while passes with none.</summary>
+    [JsonStringEnumMemberName("background")] Background,
 }
 
 internal enum ProfileOutcome

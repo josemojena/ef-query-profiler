@@ -11,6 +11,7 @@ namespace EFQueryProfiler.Capture;
 
 internal sealed class EfCoreCommandObserver(
     ProfileContext profiles,
+    OutsideProfiles outside,
     ProfileLimits limits,
     SourceOrigin origins,
     ILogger<EfCoreCommandObserver> logger)
@@ -36,6 +37,8 @@ internal sealed class EfCoreCommandObserver(
     private IDisposable? _allListeners;
     private bool _disposed;
 
+    public bool Started => _allListeners is not null;
+
     public void Start() => _allListeners ??= DiagnosticListener.AllListeners.Subscribe(this);
 
     public void OnNext(DiagnosticListener listener)
@@ -53,12 +56,11 @@ internal sealed class EfCoreCommandObserver(
 
     public void OnNext(KeyValuePair<string, object?> diagnostic)
     {
-        if (profiles.Current is not { } recorder)
-            return;
-
         try
         {
-            Record(recorder, diagnostic.Key, diagnostic.Value);
+            var recorder = profiles.Current ?? (profiles.Claimed ? null : outside.For(diagnostic.Value));
+            if (recorder is not null)
+                Record(recorder, diagnostic.Key, diagnostic.Value);
         }
         catch (Exception exception)
         {

@@ -61,6 +61,55 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
     policy.WithOrigins("http://localhost:5173").WithQueryProfilerHeaders()));
 ```
 
+## Work outside requests
+
+What your app does outside a request is profiled too:
+
+- **Startup.** Everything before the app listens, such as migrations and seeding, is one profile.
+- **Between requests.** Queries outside any request, such as a hosted service's, go to
+  background profiles, each closed once 200 ms pass with none. Only the last 20 are kept, so a
+  job that runs every second does not push your requests out.
+- **Tasks.** A job you want to read on its own gets a profile of its own, as a request does. It
+  runs in a service scope of its own:
+
+```csharp
+public sealed class DigestWorker(IServiceProvider services) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            await services.ProfileTaskAsync("send-digest", async (scope, ct) =>
+            {
+                var db = scope.GetRequiredService<AppDbContext>();
+                // ...
+            }, stoppingToken);
+            await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+        }
+    }
+}
+```
+
+**A console app** uses the generic host and calls `UseQueryProfiler()` on it. If it never runs
+the host, its whole run is one profile, printed in the terminal as it ends:
+
+```csharp
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddQueryProfiler();
+
+using var host = builder.Build();
+host.UseQueryProfiler();
+```
+
+```text
+[ef-query-profiler] script ConsoleReport · 13 queries · 35.62 ms in db · 8 operations · 1 warning · 325.27 ms · 195dc5
+  N+1        Posts.ToListAsync, 6 times  samples/Shared/Lab/UserPostsQueries.cs:18  → projection: 1 query instead of 7
+```
+
+It records only in Development: set `DOTNET_ENVIRONMENT=Development`, as the worker template's
+`launchSettings.json` does. Outside Development, `ProfileTaskAsync()` only runs the task in its
+scope.
+
 ## Options
 
 ```csharp

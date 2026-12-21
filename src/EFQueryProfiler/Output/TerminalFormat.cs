@@ -14,10 +14,23 @@ internal static class TerminalFormat
     {
         var (request, summary) = (profile.Request, profile.Summary);
         var warnings = profile.Warnings.Length > 0 ? $" · {Count(profile.Warnings.Length, "warning")}" : "";
-        return $"{Prefix} {request.Method} {request.Url} {profile.Response?.Status.ToString(CultureInfo.InvariantCulture) ?? "-"}"
+        var what = profile.Kind is ProfileKind.Document or ProfileKind.Api
+            ? $"{request.Method} {request.Url} {profile.Response?.Status.ToString(CultureInfo.InvariantCulture) ?? "-"}"
+            : $"{Kind(profile.Kind)} {request.Url}".TrimEnd() + (profile.Outcome == ProfileOutcome.Completed ? "" : $" {Outcome(profile.Outcome)}");
+        return $"{Prefix} {what}"
             + $" · {Count(summary.QueryCount, "query", "queries")} · {Ms(summary.DbTimeMs)} ms in db"
             + $" · {Count(summary.OperationCount, "operation")}{warnings} · {Ms(profile.DurationMs)} ms · {profile.Token}";
     }
+
+    private static string Kind(ProfileKind kind) => kind switch
+    {
+        ProfileKind.Script => "script",
+        ProfileKind.Startup => "startup",
+        ProfileKind.Task => "task",
+        _ => "background",
+    };
+
+    private static string Outcome(ProfileOutcome outcome) => outcome == ProfileOutcome.Failed ? "failed" : "cancelled";
 
     public static List<string> Warnings(Profile profile, string? root = null)
     {

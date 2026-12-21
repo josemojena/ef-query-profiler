@@ -271,9 +271,9 @@ function warningsTab(context: Detail, profile: Profile): string {
 }
 
 const RUNS: Partial<Record<ProfileKind, { note: string; name: string }>> = {
-  script: { note: "a process that never listened: its whole run", name: "File" },
-  startup: { note: "what the server did before it listened", name: "File" },
-  task: { note: "one run of profileTask()", name: "Task" },
+  script: { note: "an app that never served: its whole run", name: "App" },
+  startup: { note: "what the app did before it served", name: "App" },
+  task: { note: "one run of ProfileTaskAsync()", name: "Task" },
   background: {
     note: "queries outside any request, until 200 ms passed with none",
     name: "Started at",

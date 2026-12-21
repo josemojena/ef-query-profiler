@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The same secrets as samples/MinimalApi: the same database. -->
+    <UserSecretsId>13f10fc1-ff1d-40c8-bfc6-3014dd2dca98</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Samples.Shared.csproj" />
+    <ProjectReference Include="..\..\src\EFQueryProfiler\EFQueryProfiler.csproj" />
+  </ItemGroup>
+
+</Project>

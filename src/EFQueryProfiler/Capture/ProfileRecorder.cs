@@ -30,6 +30,10 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     private bool _completed;
 
     public string Token { get; } = NewToken();
+
+    /// <summary>A startup profile is a script's until the app serves; a burst outside requests is named by its first line.</summary>
+    public ProfileKind Kind { get; set; } = kind;
+    public string Url { get; set; } = url;
     public long StartedAt { get; } = time.GetUtcNow().ToUnixTimeMilliseconds();
     public string? ParentToken { get; init; }
 
@@ -225,7 +229,38 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         }
     }
 
-    public Profile Complete(HttpContext context, ProfileOutcome outcome)
+    /// <summary>A command has not ended, or the app still reads its rows.</summary>
+    public bool Running
+    {
+        get
+        {
+            lock (_lock)
+                return _openReaders.Count > 0 || _commands.Exists(command => command.DurationMs is null);
+        }
+    }
+
+    public bool Empty
+    {
+        get
+        {
+            lock (_lock)
+                return _commands.Count == 0 && _operations.Count == 0 && _unrecorded == 0;
+        }
+    }
+
+    /// <summary>The app's line that ran the first operation or query, as <c>src/Jobs/Cleanup.cs:12</c>.</summary>
+    public string? FirstLine()
+    {
+        lock (_lock)
+        {
+            var frame = _operations.Select(operation => operation.Origin).Concat(_commands.Select(command => command.Origin)).FirstOrDefault(origin => origin is not null);
+            return frame is null ? null : $"{frame.File}:{frame.Line}";
+        }
+    }
+
+    public Profile Complete(ProfileOutcome outcome) => Complete(null, outcome);
+
+    public Profile Complete(HttpContext? context, ProfileOutcome outcome)
     {
         var durationMs = ElapsedMs;
         var (commands, operations, unrecorded) = Close();
@@ -234,7 +269,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
             .Select((operation, index) => operation.ToRecord(OperationId(index)!, [.. queries.Where(q => q.OpId == OperationId(index))]))
             .ToImmutableArray();
 
-        var endpoint = context.GetEndpoint();
+        var endpoint = context?.GetEndpoint();
         var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText;
         var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
 
@@ -242,13 +277,13 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         {
             Token = Token,
             ParentToken = ParentToken,
-            Kind = kind,
+            Kind = Kind,
             Request = new RequestInfo(
                 method,
-                url,
+                Url,
                 route is null ? null : "/" + route.TrimStart('/'),
                 action is null ? null : $"{action.ControllerTypeInfo.Name}.{action.ActionName}"),
-            Response = outcome == ProfileOutcome.Completed ? new ResponseInfo(context.Response.StatusCode) : null,
+            Response = context is not null && outcome == ProfileOutcome.Completed ? new ResponseInfo(context.Response.StatusCode) : null,
             Outcome = outcome,
             StartedAt = StartedAt,
             DurationMs = Math.Round(durationMs, 2),
