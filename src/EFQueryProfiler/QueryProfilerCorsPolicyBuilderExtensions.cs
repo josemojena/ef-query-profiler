@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>CORS for a page on another origin that calls the API.</summary>
 public static class QueryProfilerCorsPolicyBuilderExtensions
 {
     extension(CorsPolicyBuilder policy)

@@ -1,5 +1,6 @@
 namespace EFQueryProfiler;
 
+/// <summary>Names the queries of a piece of work in the profiler.</summary>
 public static class QueryProfiler
 {
     private static readonly AsyncLocal<OperationScope?> CurrentScope = new();

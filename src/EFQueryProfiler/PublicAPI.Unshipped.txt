@@ -1,0 +1,32 @@
+#nullable enable
+EFQueryProfiler.QueryProfiler
+EFQueryProfiler.QueryProfilerOptions
+EFQueryProfiler.QueryProfilerOptions.BasePath.get -> string!
+EFQueryProfiler.QueryProfilerOptions.BasePath.set -> void
+EFQueryProfiler.QueryProfilerOptions.CaptureOrigin.get -> bool
+EFQueryProfiler.QueryProfilerOptions.CaptureOrigin.set -> void
+EFQueryProfiler.QueryProfilerOptions.Log.get -> bool
+EFQueryProfiler.QueryProfilerOptions.Log.set -> void
+EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.get -> int
+EFQueryProfiler.QueryProfilerOptions.NPlusOneThreshold.set -> void
+EFQueryProfiler.QueryProfilerOptions.QueryProfilerOptions() -> void
+EFQueryProfiler.QueryProfilerOptions.SlowQueryMs.get -> double
+EFQueryProfiler.QueryProfilerOptions.SlowQueryMs.set -> void
+EFQueryProfiler.QueryProfilerScriptTagHelper
+EFQueryProfiler.QueryProfilerScriptTagHelper.QueryProfilerScriptTagHelper(System.IServiceProvider! services) -> void
+EFQueryProfiler.QueryProfilerScriptTagHelper.ViewContext.get -> Microsoft.AspNetCore.Mvc.Rendering.ViewContext!
+EFQueryProfiler.QueryProfilerScriptTagHelper.ViewContext.set -> void
+Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions
+Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.extension(Microsoft.AspNetCore.Builder.IApplicationBuilder!)
+Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.extension(Microsoft.AspNetCore.Builder.IApplicationBuilder!).UseQueryProfiler() -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+Microsoft.Extensions.DependencyInjection.QueryProfilerCorsPolicyBuilderExtensions
+Microsoft.Extensions.DependencyInjection.QueryProfilerCorsPolicyBuilderExtensions.extension(Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!)
+Microsoft.Extensions.DependencyInjection.QueryProfilerCorsPolicyBuilderExtensions.extension(Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!).WithQueryProfilerHeaders() -> Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!
+Microsoft.Extensions.DependencyInjection.QueryProfilerServiceCollectionExtensions
+Microsoft.Extensions.DependencyInjection.QueryProfilerServiceCollectionExtensions.extension(Microsoft.Extensions.DependencyInjection.IServiceCollection!)
+Microsoft.Extensions.DependencyInjection.QueryProfilerServiceCollectionExtensions.extension(Microsoft.Extensions.DependencyInjection.IServiceCollection!).AddQueryProfiler(System.Action<EFQueryProfiler.QueryProfilerOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+override EFQueryProfiler.QueryProfilerScriptTagHelper.Process(Microsoft.AspNetCore.Razor.TagHelpers.TagHelperContext! context, Microsoft.AspNetCore.Razor.TagHelpers.TagHelperOutput! output) -> void
+static EFQueryProfiler.QueryProfiler.BeginOperation(string! name) -> System.IDisposable!
+static Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.UseQueryProfiler(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static Microsoft.Extensions.DependencyInjection.QueryProfilerCorsPolicyBuilderExtensions.WithQueryProfilerHeaders(this Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder! policy) -> Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!
+static Microsoft.Extensions.DependencyInjection.QueryProfilerServiceCollectionExtensions.AddQueryProfiler(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<EFQueryProfiler.QueryProfilerOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

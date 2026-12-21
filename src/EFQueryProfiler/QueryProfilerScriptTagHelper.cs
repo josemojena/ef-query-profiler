@@ -15,10 +15,12 @@ namespace EFQueryProfiler;
 [HtmlTargetElement("query-profiler-script", TagStructure = TagStructure.WithoutEndTag)]
 public sealed class QueryProfilerScriptTagHelper(IServiceProvider services) : TagHelper
 {
+    /// <summary>Set by Razor.</summary>
     [ViewContext]
     [HtmlAttributeNotBound]
     public ViewContext ViewContext { get; set; } = null!;
 
+    /// <inheritdoc />
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         // Resolved here, not in the constructor, so a layout keeps working when AddQueryProfiler() is not called.

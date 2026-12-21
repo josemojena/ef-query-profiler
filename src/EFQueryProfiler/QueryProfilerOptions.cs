@@ -3,17 +3,22 @@ using Microsoft.Extensions.Options;
 
 namespace EFQueryProfiler;
 
+/// <summary>Settings for <c>AddQueryProfiler(options => ...)</c>.</summary>
 public sealed class QueryProfilerOptions
 {
+    /// <summary>Where the panel and its API live, as in the default <c>/_profiler</c>.</summary>
     [RegularExpression("^(/[A-Za-z0-9._~-]+)+$", ErrorMessage = "BasePath must start with / and not end with one, as in /_profiler.")]
     public string BasePath { get; set; } = "/_profiler";
 
+    /// <summary>A query that takes longer than this, in milliseconds, is slow.</summary>
     [Range(0.001, double.MaxValue)]
     public double SlowQueryMs { get; set; } = 100;
 
+    /// <summary>How many times a request must run the same statement for it to be an N+1.</summary>
     [Range(2, int.MaxValue)]
     public int NPlusOneThreshold { get; set; } = 5;
 
+    /// <summary>Writes a line per request to the terminal. Also on with <c>EF_QUERY_PROFILER_LOG=1</c>.</summary>
     public bool Log { get; set; }
 
     /// <summary>

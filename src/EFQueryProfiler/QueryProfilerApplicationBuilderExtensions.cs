@@ -13,10 +13,16 @@ using Microsoft.Extensions.Options;
 
 namespace Microsoft.AspNetCore.Builder;
 
+/// <summary>Turns the query profiler on.</summary>
 public static class QueryProfilerApplicationBuilderExtensions
 {
     extension(IApplicationBuilder app)
     {
+        /// <summary>
+        /// Records what EF Core does for each request, and serves the panel at <c>/_profiler</c>.
+        /// Does nothing outside Development or with <c>EF_QUERY_PROFILER_DISABLED=1</c>. Call it
+        /// before UseCors() and before the middleware whose queries it should see.
+        /// </summary>
         public IApplicationBuilder UseQueryProfiler()
         {
             var services = app.ApplicationServices;

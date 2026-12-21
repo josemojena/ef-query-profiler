@@ -9,10 +9,15 @@ using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>Registers the query profiler.</summary>
 public static class QueryProfilerServiceCollectionExtensions
 {
     extension(IServiceCollection services)
     {
+        /// <summary>
+        /// Adds the profiler's services. Nothing is recorded until <c>app.UseQueryProfiler()</c>,
+        /// and then only in Development. The options are checked when the app starts.
+        /// </summary>
         public IServiceCollection AddQueryProfiler(Action<QueryProfilerOptions>? configure = null)
         {
             services.AddOptions<QueryProfilerOptions>()
@@ -29,9 +34,9 @@ public static class QueryProfilerServiceCollectionExtensions
             services.TryAddSingleton<ProfileContext>();
             services.TryAddSingleton<ActiveProfiles>();
             services.TryAddSingleton(provider => new SourceOrigin(
-            SourceOrigin.FindRoot(provider.GetRequiredService<IHostEnvironment>().ContentRootPath),
-            provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
-        services.TryAddSingleton<EfCoreCommandObserver>();
+                SourceOrigin.FindRoot(provider.GetRequiredService<IHostEnvironment>().ContentRootPath),
+                provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
+            services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
             return services;
         }

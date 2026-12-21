@@ -45,6 +45,9 @@ npm run dev:direct   # the same, calling http://localhost:5080 across origins
 
 The panel's source is in `ui/`; `npm run build` there updates the scripts embedded in the library.
 
+The library's public API is listed in `src/EFQueryProfiler/PublicAPI.Unshipped.txt`. A change to it
+fails the build until that file says the same, so every API change shows up in the diff.
+
 A new migration, after changing the model in `samples/Shared/Data`:
 
 ```bash
@@ -57,10 +60,11 @@ Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
 
 | Path                          | What it is                                   |
 | ----------------------------- | -------------------------------------------- |
-| `src/EFQueryProfiler`         | The library, the future NuGet package        |
+| `src/EFQueryProfiler`         | The library, the future NuGet package; its `README.md` is the package's |
 | `samples/MinimalApi`          | A Minimal API that uses it                   |
 | `samples/ControllersApi`      | The same API with controllers, and a page    |
 | `samples/SpaClient`           | A React SPA, served by Vite, that calls it   |
 | `samples/Shared`              | Model and services shared by both APIs       |
 | `ui`                          | The panel and the bar, in TypeScript         |
+| `vite-plugin`                 | Optional Vite plugin that adds the bar while developing |
 | `tests/EFQueryProfiler.Tests` | xUnit v3 tests, on Microsoft.Testing.Platform |
