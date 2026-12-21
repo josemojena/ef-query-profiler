@@ -6,6 +6,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Ui/ui.js" LogicalName="EFQueryProfiler.ui.js" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="EFQueryProfiler.Tests" />
   </ItemGroup>
 

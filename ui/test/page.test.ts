@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { Profile, ProfileListItem, Stats } from "../src/core/index.js";
+import { emptyAnalysis } from "../src/ui/analysis.js";
+import { renderPage, type PageState } from "../src/ui/page-view.js";
+import { emptySession } from "../src/ui/session.js";
+import { runnableSql } from "../src/ui/format.js";
+import fixed from "./fixtures/fixed.json" with { type: "json" };
+import health from "./fixtures/health.json" with { type: "json" };
+import list from "./fixtures/list.json" with { type: "json" };
+import nplus1 from "./fixtures/nplus1.json" with { type: "json" };
+import stats from "./fixtures/stats.json" with { type: "json" };
+
+// The fixtures are what the .NET API served for the MinimalApi sample: scripts/fixtures.sh.
+const page = (patch: Partial<PageState>): string =>
+  renderPage({
+    base: "/_profiler",
+    root: "",
+    editor: "vscode",
+    expanded: new Set(),
+    analysis: emptyAnalysis(),
+    session: emptySession(),
+    list: list as ProfileListItem[],
+    filter: "",
+    view: "requests",
+    tab: "queries",
+    theme: "dark",
+    analyzes: false,
+    ...patch,
+  });
+
+const text = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replaceAll("&quot;", "\"").replaceAll("&amp;", "&").replace(/\s+/g, " ");
+
+describe("the panel, fed by the .NET API", () => {
+  it("lists the requests", () => {
+    const html = text(page({}));
+    for (const url of ["/health", "/lab/fixed", "/lab/nplus1"]) assert.match(html, new RegExp(url));
+  });
+
+  it("shows an N+1 as one grouped row and explains it", () => {
+    const html = page({ profile: nplus1 as Profile });
+    assert.match(html, /N\+1 ×6/);
+    assert.match(text(html), /7 queries/i);
+    assert.match(text(page({ profile: nplus1 as Profile, tab: "warnings" })), /ran 6 times/);
+  });
+
+  it("shows a request with one query and one with none", () => {
+    assert.match(text(page({ profile: fixed as Profile })), /FROM "Users"/);
+    assert.doesNotMatch(page({ profile: health as Profile }), /class="badge n1"/);
+  });
+
+  it("shows the stats", () => {
+    const html = text(page({ view: "stats", stats: stats as Stats }));
+    assert.match(html, /Posts/);
+  });
+
+  it("says how many queries were only counted past the limit", () => {
+    const source = nplus1 as Profile;
+    const queries = Array.from({ length: 1_000 }, (_, i) => ({ ...source.queries[1]!, id: `q_${i + 1}` }));
+    const many: Profile = {
+      ...source,
+      queries,
+      warnings: [
+        { kind: "n+1", queryIds: queries.map((q) => q.id), fingerprint: source.queries[1]!.fingerprint },
+        { kind: "truncated", queryIds: [] },
+      ],
+      summary: { ...source.summary, queryCount: 1_000, unrecordedQueries: 1 },
+    };
+    const html = text(page({ profile: many, tab: "warnings" }));
+    assert.match(html, /1,001 queries: the first 1,000 are here/);
+  });
+
+  it("shows SQL as text, never as markup", () => {
+    const source = fixed as Profile;
+    const sql = `SELECT u."<img src=x onerror=alert(1)>" FROM "Users" AS u`;
+    const html = page({ profile: { ...source, queries: [{ ...source.queries[0]!, sql }] } });
+    assert.doesNotMatch(html, /<img/);
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  });
+
+  it("offers no analysis the server does not have", () => {
+    const html = page({ profile: nplus1 as Profile });
+    assert.doesNotMatch(html, /Fix the N\+1|Explain ›/);
+    assert.match(text(html), /EF Core · 6 times from the same place/);
+    const statsPage = text(page({ view: "stats", stats: stats as Stats }));
+    assert.doesNotMatch(statsPage, /Analysis of the session|By model/);
+    assert.match(text(page({ view: "stats", stats: stats as Stats, analyzes: true })), /Analysis of the session/);
+  });
+
+  it("leaves placeholders alone when the values were not captured", () => {
+    const query = (nplus1 as Profile).queries[1]!;
+    assert.deepEqual(query.params, []);
+    assert.equal(runnableSql(query), query.sql);
+  });
+});

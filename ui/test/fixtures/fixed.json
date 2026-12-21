@@ -1,0 +1,40 @@
+{
+    "schemaVersion": 1,
+    "token": "f032ce",
+    "kind": "api",
+    "request": {
+        "method": "GET",
+        "url": "/lab/fixed",
+        "route": "/lab/fixed"
+    },
+    "response": {
+        "status": 200
+    },
+    "outcome": "completed",
+    "startedAt": 1797854433768,
+    "durationMs": 56.5,
+    "framework": {
+        "name": "aspnetcore",
+        "version": "10.0.12"
+    },
+    "operations": [],
+    "queries": [
+        {
+            "id": "q_1",
+            "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
+            "params": [],
+            "fingerprint": "e82401a81fdc",
+            "startMs": 51.59,
+            "durationMs": 4.73,
+            "readMs": 1.79,
+            "outcome": "completed"
+        }
+    ],
+    "warnings": [],
+    "summary": {
+        "queryCount": 1,
+        "dbTimeMs": 4.73,
+        "operationCount": 0,
+        "errorCount": 0
+    }
+}

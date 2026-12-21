@@ -146,10 +146,14 @@ public sealed class MiddlewareTests
 
         var response = await app.Client.GetAsync("/ok", Ct);
         var api = await app.Client.GetAsync("/_profiler/api/profiles", Ct);
+        var panel = await app.Client.GetAsync("/_profiler", Ct);
+        var script = await app.Client.GetAsync("/_profiler/ui.js", Ct);
 
         Assert.False(response.Headers.Contains(TokenHeader));
         Assert.Empty(app.History.Snapshot());
         Assert.Equal(HttpStatusCode.NotFound, api.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, panel.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, script.StatusCode);
     }
 
     [Fact]

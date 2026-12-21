@@ -1,9 +1,12 @@
 using EFQueryProfiler;
 using EFQueryProfiler.Api;
 using EFQueryProfiler.Capture;
+using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -31,7 +34,13 @@ public static class QueryProfilerApplicationBuilderExtensions
                     "app.UseQueryProfiler() needs the WebApplication from WebApplication.CreateBuilder(args).Build().");
 
             services.GetRequiredService<EfCoreCommandObserver>().Start();
-            ProfilerApi.Map(endpoints, services.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.BasePath);
+            var basePath = services.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.BasePath;
+            ProfilerApi.Map(endpoints, basePath);
+            ProfilerPanel.Map(endpoints, basePath);
+            // The addresses are known only once the server listens.
+            services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.Register(() =>
+                services.GetRequiredService<ProfileTerminal>().WritePanel(
+                    services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? []));
             return app.UseMiddleware<QueryProfilerMiddleware>();
         }
     }

@@ -74,4 +74,29 @@ public sealed class TerminalFormatTests
         DurationMs = duration,
         Outcome = QueryOutcome.Completed,
     };
+
+    [Fact]
+    public void The_panel_is_announced_at_each_address_this_machine_can_open()
+    {
+        string[] addresses =
+        [
+            "http://localhost:5080",
+            "https://localhost:7080",
+            "http://[::]:5080",
+            "http://0.0.0.0:5081",
+            "http://+:5082",
+            "http://127.0.0.1:5083",
+            "http://192.168.1.20:5084",
+        ];
+
+        Assert.Equal(
+            [
+                "[ef-query-profiler] http://localhost:5080/_profiler",
+                "[ef-query-profiler] https://localhost:7080/_profiler",
+                "[ef-query-profiler] http://localhost:5081/_profiler",
+                "[ef-query-profiler] http://localhost:5082/_profiler",
+                "[ef-query-profiler] http://127.0.0.1:5083/_profiler",
+            ],
+            TerminalFormat.Panel(addresses, "/_profiler"));
+    }
 }

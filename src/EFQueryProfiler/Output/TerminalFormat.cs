@@ -1,6 +1,7 @@
 using System.Globalization;
 using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Storage;
+using Microsoft.AspNetCore.Http;
 
 namespace EFQueryProfiler.Output;
 
@@ -58,6 +59,22 @@ internal static class TerminalFormat
         var line = string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return line.Length > 40 ? line[..39] + "…" : line;
     }
+
+    /// <summary>The panel's address on each server address this machine can open it at.</summary>
+    public static IEnumerable<string> Panel(IEnumerable<string> serverAddresses, string basePath) =>
+        serverAddresses
+            .Select(address => BindingAddress.Parse(address))
+            .Select(binding => binding.Host switch
+            {
+                "localhost" or "127.0.0.1" or "[::1]" => binding.Host,
+                // Kestrel's ways of saying "every interface".
+                "0.0.0.0" or "[::]" or "+" or "*" => "localhost",
+                // The panel answers only to a local Host header.
+                _ => null,
+            } is { } host ? $"{binding.Scheme}://{host}:{binding.Port.ToString(CultureInfo.InvariantCulture)}{basePath}" : null)
+            .OfType<string>()
+            .Distinct()
+            .Select(url => $"{Prefix} {url}");
 
     private static string Count(int n, string one, string? many = null) =>
         $"{n.ToString("N0", CultureInfo.InvariantCulture)} {(n == 1 ? one : many ?? one + "s")}";

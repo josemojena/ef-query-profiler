@@ -1,0 +1,15 @@
+{
+  "name": "ef-query-profiler-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "build": "esbuild src/ui/index.ts --bundle --format=esm --minify --target=es2022 --legal-comments=none --outfile=../src/EFQueryProfiler/Ui/ui.js",
+    "test": "esbuild test/*.test.ts --bundle --platform=node --format=esm --outdir=.tests --log-level=warning && node --test .tests/"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

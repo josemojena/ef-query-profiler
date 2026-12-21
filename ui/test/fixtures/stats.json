@@ -1,0 +1,82 @@
+{
+    "profiles": 3,
+    "kinds": {
+        "api": 3
+    },
+    "slowest": [
+        {
+            "fingerprint": "e82401a81fdc",
+            "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
+            "count": 1,
+            "totalMs": 4.73,
+            "maxMs": 4.73,
+            "token": "f032ce"
+        },
+        {
+            "fingerprint": "af2de701661a",
+            "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
+            "count": 6,
+            "totalMs": 7.41,
+            "maxMs": 3.98,
+            "token": "27ba89"
+        },
+        {
+            "fingerprint": "798c80f5ac8c",
+            "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
+            "count": 1,
+            "totalMs": 2.16,
+            "maxMs": 2.16,
+            "token": "27ba89"
+        }
+    ],
+    "repeated": [
+        {
+            "fingerprint": "af2de701661a",
+            "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
+            "count": 6,
+            "totalMs": 7.41,
+            "maxMs": 3.98,
+            "token": "27ba89"
+        },
+        {
+            "fingerprint": "798c80f5ac8c",
+            "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
+            "count": 1,
+            "totalMs": 2.16,
+            "maxMs": 2.16,
+            "token": "27ba89"
+        },
+        {
+            "fingerprint": "e82401a81fdc",
+            "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
+            "count": 1,
+            "totalMs": 4.73,
+            "maxMs": 4.73,
+            "token": "f032ce"
+        }
+    ],
+    "models": [],
+    "routes": [
+        {
+            "path": "/lab/nplus1",
+            "requests": 1,
+            "queries": 7,
+            "dbTimeMs": 9.57,
+            "warnings": 1
+        },
+        {
+            "path": "/lab/fixed",
+            "requests": 1,
+            "queries": 1,
+            "dbTimeMs": 4.73,
+            "warnings": 0
+        },
+        {
+            "path": "/health",
+            "requests": 1,
+            "queries": 0,
+            "dbTimeMs": 0,
+            "warnings": 0
+        }
+    ]
+}

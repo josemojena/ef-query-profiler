@@ -7,6 +7,12 @@ internal sealed class ProfileTerminal(IOptions<QueryProfilerOptions> options)
 {
     private readonly QueryProfilerOptions _options = options.Value;
 
+    public void WritePanel(IEnumerable<string> serverAddresses)
+    {
+        foreach (var line in TerminalFormat.Panel(serverAddresses, _options.BasePath))
+            _options.Output.WriteLine(line);
+    }
+
     public void Write(Profile profile)
     {
         if (!_options.Log)

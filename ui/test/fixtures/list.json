@@ -1,0 +1,83 @@
+[
+    {
+        "schemaVersion": 1,
+        "token": "27ba89",
+        "kind": "api",
+        "request": {
+            "method": "GET",
+            "url": "/lab/nplus1",
+            "route": "/lab/nplus1"
+        },
+        "response": {
+            "status": 200
+        },
+        "outcome": "completed",
+        "startedAt": 1797854434074,
+        "durationMs": 34.61,
+        "framework": {
+            "name": "aspnetcore",
+            "version": "10.0.12"
+        },
+        "summary": {
+            "queryCount": 7,
+            "dbTimeMs": 9.57,
+            "operationCount": 0,
+            "errorCount": 0
+        },
+        "warningCount": 1
+    },
+    {
+        "schemaVersion": 1,
+        "token": "f032ce",
+        "kind": "api",
+        "request": {
+            "method": "GET",
+            "url": "/lab/fixed",
+            "route": "/lab/fixed"
+        },
+        "response": {
+            "status": 200
+        },
+        "outcome": "completed",
+        "startedAt": 1797854433768,
+        "durationMs": 56.5,
+        "framework": {
+            "name": "aspnetcore",
+            "version": "10.0.12"
+        },
+        "summary": {
+            "queryCount": 1,
+            "dbTimeMs": 4.73,
+            "operationCount": 0,
+            "errorCount": 0
+        },
+        "warningCount": 0
+    },
+    {
+        "schemaVersion": 1,
+        "token": "355cea",
+        "kind": "api",
+        "request": {
+            "method": "GET",
+            "url": "/health",
+            "route": "/health"
+        },
+        "response": {
+            "status": 200
+        },
+        "outcome": "completed",
+        "startedAt": 1797854433496,
+        "durationMs": 0.22,
+        "framework": {
+            "name": "aspnetcore",
+            "version": "10.0.12"
+        },
+        "summary": {
+            "queryCount": 0,
+            "dbTimeMs": 0,
+            "operationCount": 0,
+            "errorCount": 0
+        },
+        "warningCount": 0
+    }
+]
