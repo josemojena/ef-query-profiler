@@ -1,0 +1,18 @@
+@{
+    ViewData["Title"] = "Users and posts";
+}
+<h1>Users and posts</h1>
+<p>Loads the same data twice: once with an N+1, once with a single query.</p>
+<p><a href="/">Load again</a></p>
+<ul id="results"></ul>
+
+<script type="module">
+    const results = document.getElementById("results");
+    const load = async (path) => {
+        const users = await (await fetch(path)).json();
+        const item = document.createElement("li");
+        item.textContent = `${path}: ${users.length} users`;
+        results.append(item);
+    };
+    await Promise.all([load("/lab/nplus1"), load("/lab/fixed")]);
+</script>

@@ -2,7 +2,7 @@ using Samples.Shared.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllersWithViews();
 builder.Services.AddHealthChecks();
 builder.Services.AddQueryProfiler();
 builder.Services.AddSampleDatabase(builder.Configuration.GetConnectionString("App")

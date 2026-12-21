@@ -17,6 +17,8 @@ internal sealed class QueryProfilerMiddleware(
     IOptions<QueryProfilerOptions> options)
 {
     public const string TokenHeader = "X-Debug-Token";
+    public const string ParentHeader = "X-Debug-Parent";
+    public const string TimingName = "ef-query-profiler";
 
     private readonly QueryProfilerOptions _options = options.Value;
     private readonly PathString _basePath = options.Value.BasePath;
@@ -31,7 +33,10 @@ internal sealed class QueryProfilerMiddleware(
         var request = context.Request;
         var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
         // The query string is left out: it often carries tokens and other values.
-        var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time);
+        var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time)
+        {
+            ParentToken = request.Headers[ParentHeader] is [{ } parent] && IsToken(parent) ? parent : null,
+        };
         if (!active.TryAdd(recorder))
         {
             await next(context);
@@ -53,6 +58,8 @@ internal sealed class QueryProfilerMiddleware(
         context.Response.OnStarting(() =>
         {
             context.Response.Headers[TokenHeader] = recorder.Token;
+            // Unlike a response header, Server-Timing reaches the page's own scripts for the document itself.
+            context.Response.Headers.Append("Server-Timing", $"{TimingName};desc=\"{recorder.Token}\"");
             return Task.CompletedTask;
         });
 
@@ -78,4 +85,6 @@ internal sealed class QueryProfilerMiddleware(
             terminal.Write(profile);
         }
     }
+
+    private static bool IsToken(string value) => value.Length == 6 && value.All(char.IsAsciiHexDigitLower);
 }

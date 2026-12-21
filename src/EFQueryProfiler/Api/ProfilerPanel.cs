@@ -9,14 +9,8 @@ namespace EFQueryProfiler.Api;
 internal static class ProfilerPanel
 {
     // Built from ui/ with `npm run build`; consumers need no Node.
-    private static readonly Lazy<byte[]> Script = new(() =>
-    {
-        using var stream = typeof(ProfilerPanel).Assembly.GetManifestResourceStream("EFQueryProfiler.ui.js")
-            ?? throw new InvalidOperationException("The profiler UI is missing from the assembly.");
-        using var copy = new MemoryStream();
-        stream.CopyTo(copy);
-        return copy.ToArray();
-    });
+    private static readonly Lazy<byte[]> Ui = new(() => Resource("ui.js"));
+    private static readonly Lazy<byte[]> Toolbar = new(() => Resource("toolbar.js"));
 
     // The UI sets widths with style attributes; nothing runs inline.
     private const string ContentSecurityPolicy =
@@ -33,11 +27,23 @@ internal static class ProfilerPanel
         panel.MapGet("/stats", page);
         panel.MapGet("/{token:length(6)}", (string token, HttpContext http) =>
             token.All(char.IsAsciiHexDigitLower) ? page(http) : TypedResults.NotFound());
-        panel.MapGet("/ui.js", (HttpContext http) =>
-        {
-            http.Response.Headers.XContentTypeOptions = "nosniff";
-            return TypedResults.Bytes(Script.Value, "text/javascript; charset=utf-8");
-        });
+        panel.MapGet("/ui.js", (HttpContext http) => Script(http, Ui.Value));
+        panel.MapGet("/toolbar.js", (HttpContext http) => Script(http, Toolbar.Value));
+    }
+
+    private static FileContentHttpResult Script(HttpContext http, byte[] script)
+    {
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Bytes(script, "text/javascript; charset=utf-8");
+    }
+
+    private static byte[] Resource(string name)
+    {
+        using var stream = typeof(ProfilerPanel).Assembly.GetManifestResourceStream("EFQueryProfiler." + name)
+            ?? throw new InvalidOperationException($"The profiler's {name} is missing from the assembly.");
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
     }
 
     private static Func<HttpContext, IResult> Page(string basePath)

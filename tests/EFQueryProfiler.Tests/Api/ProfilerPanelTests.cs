@@ -42,18 +42,20 @@ public sealed class ProfilerPanelTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task The_script_is_the_bundle_built_from_ui()
+    [Theory]
+    [InlineData("ui.js")]
+    [InlineData("toolbar.js")]
+    public async Task The_scripts_are_the_bundles_built_from_ui(string name)
     {
         await using var app = await ProfiledApp.StartAsync(_ => { });
 
-        var response = await app.Client.GetAsync("/_profiler/ui.js", Ct);
+        var response = await app.Client.GetAsync("/_profiler/" + name, Ct);
         var script = await response.Content.ReadAsByteArrayAsync(Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
-        var bundle = Path.Combine(AppContext.BaseDirectory, "../../../../../src/EFQueryProfiler/Ui/ui.js");
+        var bundle = Path.Combine(AppContext.BaseDirectory, "../../../../../src/EFQueryProfiler/Ui", name);
         Assert.Equal(await File.ReadAllBytesAsync(bundle, Ct), script);
     }
 

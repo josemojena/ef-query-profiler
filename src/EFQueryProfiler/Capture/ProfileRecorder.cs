@@ -21,6 +21,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
 
     public string Token { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
     public long StartedAt { get; } = time.GetUtcNow().ToUnixTimeMilliseconds();
+    public string? ParentToken { get; init; }
 
     private double ElapsedMs => time.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
@@ -63,6 +64,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
         return new Profile
         {
             Token = Token,
+            ParentToken = ParentToken,
             Kind = kind,
             Request = new RequestInfo(
                 method,
