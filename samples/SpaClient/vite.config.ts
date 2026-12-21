@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
+import queryProfiler from "vite-plugin-ef-query-profiler";
 
 const API = "http://localhost:5080";
 
@@ -8,20 +9,11 @@ const API = "http://localhost:5080";
 export default defineConfig(({ mode }) => {
   const direct = mode === "direct";
   return {
-    plugins: [react(), queryProfiler(direct ? API : "")],
+    plugins: [react(), queryProfiler({ api: API, proxy: !direct })],
     server: {
       port: 5180,
       strictPort: true,
-      proxy: direct ? undefined : { "/lab": API, "/users": API, "/_profiler": API },
+      proxy: direct ? undefined : { "/lab": API, "/users": API },
     },
   };
 });
-
-/** Puts the profiler's bar on the page while developing, and never in a build. */
-function queryProfiler(origin: string): Plugin {
-  return {
-    name: "ef-query-profiler",
-    apply: "serve",
-    transformIndexHtml: () => [{ tag: "script", attrs: { src: `${origin}/_profiler/toolbar.js` }, injectTo: "head-prepend" }],
-  };
-}

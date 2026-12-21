@@ -46,16 +46,15 @@ internal static class ProfilerPanel
         return copy.ToArray();
     }
 
-    private static Func<HttpContext, IResult> Page(string basePath)
+    private static Func<HttpContext, IResult> Page(string basePath) => http =>
     {
+        // Behind UsePathBase the browser sees the app under a prefix that routing has removed.
+        var at = WebUtility.HtmlEncode(http.Request.PathBase + basePath);
         var html = $"""
-            <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EF Query Profiler</title></head><body style="margin:0"><query-profiler-page data-base="{WebUtility.HtmlEncode(basePath)}"></query-profiler-page><script type="module" src="{WebUtility.HtmlEncode(basePath)}/ui.js"></script></body></html>
+            <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EF Query Profiler</title></head><body style="margin:0"><query-profiler-page data-base="{at}"></query-profiler-page><script type="module" src="{at}/ui.js"></script></body></html>
             """;
-        return http =>
-        {
-            http.Response.Headers.ContentSecurityPolicy = ContentSecurityPolicy;
-            http.Response.Headers.XContentTypeOptions = "nosniff";
-            return TypedResults.Content(html, "text/html; charset=utf-8");
-        };
-    }
+        http.Response.Headers.ContentSecurityPolicy = ContentSecurityPolicy;
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Content(html, "text/html; charset=utf-8");
+    };
 }

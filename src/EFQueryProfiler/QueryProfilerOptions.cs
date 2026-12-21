@@ -5,6 +5,7 @@ namespace EFQueryProfiler;
 
 public sealed class QueryProfilerOptions
 {
+    [RegularExpression("^(/[A-Za-z0-9._~-]+)+$", ErrorMessage = "BasePath must start with / and not end with one, as in /_profiler.")]
     public string BasePath { get; set; } = "/_profiler";
 
     [Range(0.001, double.MaxValue)]

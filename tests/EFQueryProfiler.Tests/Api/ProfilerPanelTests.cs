@@ -1,5 +1,6 @@
 using System.Net;
 using EFQueryProfiler.Tests.Infrastructure;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EFQueryProfiler.Tests.Api;
@@ -85,5 +86,24 @@ public sealed class ProfilerPanelTests
         Assert.Contains("""src="/debug/sql/ui.js">""", html);
         Assert.Equal(HttpStatusCode.OK, script.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.Client.GetAsync("/_profiler", Ct)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/app/_profiler")]
+    [InlineData("/app/_profiler/0a9f3c")]
+    public async Task Under_a_path_base_the_panel_loads_everything_through_it(string path)
+    {
+        await using var app = await ProfiledApp.StartAsync(_ => { }, first: web =>
+        {
+            web.UsePathBase("/app");
+            web.UseRouting();
+        });
+
+        var html = await app.Client.GetStringAsync(path, Ct);
+        var script = await app.Client.GetAsync("/app/_profiler/ui.js", Ct);
+
+        Assert.Contains("""data-base="/app/_profiler">""", html);
+        Assert.Contains("""src="/app/_profiler/ui.js">""", html);
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
     }
 }

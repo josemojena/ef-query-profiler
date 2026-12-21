@@ -166,6 +166,20 @@ public sealed class MiddlewareTests
         Assert.Contains(nameof(QueryProfilerOptions.NPlusOneThreshold), error.Message);
     }
 
+    [Theory]
+    [InlineData("_profiler")]
+    [InlineData("/_profiler/")]
+    [InlineData("/")]
+    [InlineData("/debug sql")]
+    public async Task A_base_path_that_cannot_prefix_the_routes_stops_the_app_at_startup(string basePath)
+    {
+        var error = await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            ProfiledApp.StartAsync(_ => { }, services: services =>
+                services.Configure<QueryProfilerOptions>(options => options.BasePath = basePath)));
+
+        Assert.Contains("BasePath must start with /", error.Message);
+    }
+
     [Fact]
     public void Using_the_profiler_without_adding_its_services_fails_with_a_clear_message()
     {

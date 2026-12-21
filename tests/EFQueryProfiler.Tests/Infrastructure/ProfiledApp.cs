@@ -26,7 +26,8 @@ public sealed class ProfiledApp : IAsyncDisposable
         Action<WebApplication> map,
         string environment = "Development",
         Dictionary<string, string?>? settings = null,
-        Action<IServiceCollection>? services = null)
+        Action<IServiceCollection>? services = null,
+        Action<WebApplication>? first = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseTestServer();
@@ -35,6 +36,7 @@ public sealed class ProfiledApp : IAsyncDisposable
         services?.Invoke(builder.Services);
 
         var app = builder.Build();
+        first?.Invoke(app);
         app.UseQueryProfiler();
         map(app);
         await app.StartAsync(TestContext.Current.CancellationToken);

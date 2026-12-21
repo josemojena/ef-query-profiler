@@ -1,0 +1,26 @@
+{
+  "name": "vite-plugin-ef-query-profiler",
+  "version": "0.1.0",
+  "description": "Puts the EF Query Profiler bar on a Vite app's pages while developing against an ASP.NET Core API.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts"],
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "vite": ">=6"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

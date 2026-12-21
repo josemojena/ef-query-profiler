@@ -37,10 +37,14 @@ public sealed class PageWithToolbarTests(WebApplicationFactory<ControllersProgra
         }
     }
 
-    [Fact]
-    public async Task Outside_development_the_page_has_no_toolbar_and_no_token()
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Development", "1")]
+    public async Task Outside_development_or_switched_off_the_page_has_no_toolbar_and_no_token(string environment, string? disabled)
     {
-        var client = factory.WithDatabase(postgres).WithWebHostBuilder(host => host.UseEnvironment("Production")).CreateClient();
+        var client = factory.WithDatabase(postgres)
+            .WithWebHostBuilder(host => host.UseEnvironment(environment).UseSetting("EF_QUERY_PROFILER_DISABLED", disabled))
+            .CreateClient();
         using var navigation = new HttpRequestMessage(HttpMethod.Get, "/") { Headers = { { "Accept", "text/html" } } };
 
         var response = await client.SendAsync(navigation, Ct);
