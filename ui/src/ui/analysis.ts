@@ -156,11 +156,8 @@ function fixPane(view: AnalysisView, query: QueryRecord, root: string): string {
   return `<div class="said"><span>${said}</span></div>${fix.note ? `<div class="said"><span>${escape(fix.note)}</span></div>` : ""}${options.join("")}`;
 }
 
-const CONFIDENCE = {
-  high: "High confidence: the relation and the call before are known",
-  medium: "Medium confidence: the relation is known, not where the values came from",
-  low: "Low confidence: no relation of the model explains the loop",
-} as const;
+// What the confidence rests on is said in the text before it, which differs for reads and writes.
+const CONFIDENCE = { high: "High confidence", medium: "Medium confidence", low: "Low confidence" } as const;
 
 // Strings and comments of a fix's code, in their colours.
 const codeHtml = (text: string) =>

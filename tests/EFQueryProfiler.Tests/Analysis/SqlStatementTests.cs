@@ -53,3 +53,38 @@ public sealed class SqlStatementTests
         Assert.Null(SqlStatement.Parse(sql));
     }
 }
+
+public sealed class SqlWriteTests
+{
+    [Theory]
+    [InlineData("UPDATE \"Users\" SET \"Name\" = @p0 WHERE \"Id\" = @p1;", "Update", "@p1")]
+    [InlineData("UPDATE \"Users\" AS u SET \"Name\" = @p WHERE u.\"Id\" = @id", "Update", "@id")]
+    [InlineData("DELETE FROM \"Posts\" WHERE \"Id\" = @p0;", "Delete", "@p0")]
+    [InlineData("DELETE FROM \"Posts\" AS p WHERE p.\"Id\" = @id", "Delete", "@id")]
+    public void SaveChanges_and_ExecuteUpdate_or_ExecuteDelete_statements_give_their_table_and_key(string sql, string kind, string parameter)
+    {
+        var write = SqlWrite.Parse(sql)!;
+
+        Assert.Equal(Enum.Parse<WriteKind>(kind), write.Kind);
+        Assert.Equal([("Id", parameter)], write.Keys);
+        Assert.False(write.OtherFilters);
+    }
+
+    [Fact]
+    public void An_UPDATE_tells_which_values_are_parameters()
+    {
+        var write = SqlWrite.Parse("UPDATE \"Users\" AS u SET \"Name\" = @p, \"Visits\" = u.\"Visits\" + 1 WHERE u.\"Id\" = @id AND u.\"Version\" = @v")!;
+
+        Assert.Equal([new SetValue("Name", "@p"), new SetValue("Visits", null)], write.Sets);
+        Assert.Equal([("Id", "@id"), ("Version", "@v")], write.Keys);
+    }
+
+    [Theory]
+    [InlineData("INSERT INTO \"Users\" (\"Name\") VALUES (@p0) RETURNING \"Id\";", true)]
+    [InlineData("INSERT INTO \"Users\" (\"Name\") VALUES (@p0) RETURNING \"Id\"; INSERT INTO \"Users\" (\"Name\") VALUES (@p1) RETURNING \"Id\";", false)]
+    [InlineData("SELECT 1", false)]
+    public void Only_one_statement_is_read(string sql, bool read)
+    {
+        Assert.Equal(read, SqlWrite.Parse(sql) is { Kind: WriteKind.Insert, Table: "Users" });
+    }
+}

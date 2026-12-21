@@ -122,7 +122,7 @@ internal sealed record SqlStatement(
         return (SelectKind.Columns, columns.ToImmutable());
     }
 
-    private static IEnumerable<List<SqlToken>> Split(List<SqlToken> t, int[] depth, int start, int end, int level, string separator)
+    internal static IEnumerable<List<SqlToken>> Split(List<SqlToken> t, int[] depth, int start, int end, int level, string separator)
     {
         var part = new List<SqlToken>();
         for (var i = start; i < end; i++)
@@ -139,7 +139,7 @@ internal sealed record SqlStatement(
             yield return part;
     }
 
-    private static int[] Depths(List<SqlToken> t)
+    internal static int[] Depths(List<SqlToken> t)
     {
         var depths = new int[t.Count];
         var depth = 0;
@@ -154,11 +154,11 @@ internal sealed record SqlStatement(
         return depths;
     }
 
-    private static bool Is(SqlToken token, string word) =>
+    internal static bool Is(SqlToken token, string word) =>
         token.Kind == SqlTokenKind.Word && token.Value.Equals(word, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsName(SqlToken token) => token.Kind is SqlTokenKind.Word or SqlTokenKind.QuotedIdentifier;
+    internal static bool IsName(SqlToken token) => token.Kind is SqlTokenKind.Word or SqlTokenKind.QuotedIdentifier;
 
-    private static string Name(SqlToken token) =>
+    internal static string Name(SqlToken token) =>
         token.Kind == SqlTokenKind.QuotedIdentifier ? token.Value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : token.Value;
 }

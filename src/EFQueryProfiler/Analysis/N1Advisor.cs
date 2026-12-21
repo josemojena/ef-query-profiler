@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using EFQueryProfiler.Storage;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -40,6 +41,8 @@ internal static class N1Advisor
             null, null, null, [], null, FixConfidence.Low);
         if (ops.Any(op => op.Model != ops[0].Model || op.Action != ops[0].Action))
             return basis with { Note = "The calls differ: no single query replaces them." };
+        if (SqlWrite.Parse(first.Sql) is { } write)
+            return Writes(basis, write, queries, ops.Count > 0 ? ops.Sum(op => op.QueryIds.Length) : queries.Count);
         if (SqlStatement.Parse(first.Sql) is not { } loop || loop.Keys.Length == 0)
             return basis with { Note = Generic };
         if (KeyOf(loop, queries) is not { } key)
@@ -77,6 +80,159 @@ internal static class N1Advisor
             Note = notes.Count > 0 ? string.Join(" ", notes) : null,
             Confidence = loop.OtherFilters && found.Confidence == FixConfidence.High ? FixConfidence.Medium : found.Confidence,
         };
+    }
+
+    // Npgsql's default MaxBatchSize: 2,000 inserts in one SaveChanges took two commands.
+    private const int NpgsqlBatchSize = 1000;
+
+    /// <summary>
+    /// A loop of writes. SaveChanges once after it sends them together; ExecuteUpdate or ExecuteDelete
+    /// with Contains only where they behave as the loop did: no concurrency token, the same values for
+    /// every row, and no relation EF Core cascades in memory.
+    /// </summary>
+    private static N1Fix Writes(N1Fix basis, SqlWrite write, List<QueryRecord> queries, int loopQueries)
+    {
+        var first = queries[0];
+        if (first.Model is not { } model || Mapped.Find(model, write.Table) is not { } mapped)
+            return basis with { Note = "The loop writes one row at a time: save them together after it, or write them all with one statement." };
+
+        var entity = mapped.Entity;
+        var set = SetName(first.Context, entity);
+        var item = Camel(entity.ClrType.Name);
+        var verb = write.Kind.ToString().ToUpperInvariant();
+        var key = write.Keys is [var only] && mapped.Property(only.Column) is { } property && property.IsPrimaryKey() ? (Property: property, only.Parameter) : default;
+        var keyValues = key.Property is null ? [] : ValuesOf(key.Parameter, queries);
+        var options = new List<FixOption>();
+        var notes = new List<string> { $"Each call wrote one {verb} on {write.Table}." };
+        var confidence = FixConfidence.High;
+
+        if (first.Source == CommandSource.SaveChanges)
+        {
+            var change = write.Kind switch
+            {
+                WriteKind.Insert => $"    db.{set}.Add({item});",
+                WriteKind.Update => $"    // change {item}, as the loop does now",
+                _ => $"    db.{set}.Remove({item});",
+            };
+            options.Add(new FixOption(
+                "One SaveChanges after the loop", "SaveChanges",
+                [
+                    new($"foreach (var {item} in {Camel(set)})"),
+                    new("{"),
+                    new(change),
+                    new("}"),
+                    new("await db.SaveChangesAsync();", true),
+                ],
+                (basis.Times + NpgsqlBatchSize - 1) / NpgsqlBatchSize, loopQueries,
+                "EF Core sends the statements together, up to 1,000 in one command with Npgsql. AddRange instead of Add changes nothing: what saves queries is calling SaveChanges once."
+                    + " It is one transaction: all of them are saved or none, where the loop kept the rows saved before a failure."
+                    + (write.Kind == WriteKind.Insert ? $" Generated keys are set on each {item} when SaveChanges returns: code in the loop that reads them goes after it." : "")));
+            if (write.Kind == WriteKind.Insert && basis.Times >= NpgsqlBatchSize)
+                notes.Add("For many thousands of rows, Npgsql's binary COPY (BeginBinaryImport) is faster than any batch: EF Core has no bulk insert of its own.");
+            if (write.Kind != WriteKind.Insert)
+            {
+                if (WhyNotInOneStatement(write, mapped, key.Property, queries) is { } why)
+                    notes.Add(why);
+                else
+                    options.Add(OneStatement(
+                        write, mapped, set, key.Property!, keyValues, queries, loopQueries, "One statement, without the change tracker",
+                        "It skips the change tracker: entities already loaded keep their old values, and SaveChanges interceptors and events do not run. "));
+            }
+        }
+        else if (key.Property is not null && write.Kind != WriteKind.Insert)
+        {
+            var values = SetValues(write, queries);
+            if (write.Kind == WriteKind.Update && values is { Same: false })
+                notes.Add("Each row gets its own value: one ExecuteUpdate cannot do that; loading them and calling SaveChanges once writes them in one go.");
+            else
+            {
+                var title = write.Kind == WriteKind.Update && values is null ? "One statement for all of them, if every row gets the same value" : "One statement for all of them";
+                options.Add(OneStatement(write, mapped, set, key.Property, keyValues, queries, loopQueries, title));
+                if (title.Contains(" if ", StringComparison.Ordinal))
+                    confidence = FixConfidence.Medium;
+            }
+            if (write.OtherFilters)
+                notes.Add("The loop also filters on more than the key: keep those filters in the new statement.");
+        }
+        else
+        {
+            notes.Add("The loop writes with more than a key changing each time: no single statement replaces it as it is.");
+            confidence = FixConfidence.Low;
+        }
+
+        return basis with
+        {
+            Varying = key.Property is null ? null : new FixVarying(key.Property.Name, [.. keyValues.Distinct().Take(Listed)], keyValues.Distinct().Count()),
+            Options = [.. options],
+            Note = string.Join(" ", notes),
+            Confidence = confidence,
+        };
+    }
+
+    /// <summary>Why ExecuteUpdate or ExecuteDelete would not do what the loop's SaveChanges did; null when they would.</summary>
+    private static string? WhyNotInOneStatement(SqlWrite write, Mapped mapped, IProperty? key, List<QueryRecord> queries)
+    {
+        if (mapped.Entity.GetProperties().Any(p => p.IsConcurrencyToken))
+            return $"{mapped.Entity.ClrType.Name} has a concurrency token that SaveChanges checks: ExecuteUpdate and ExecuteDelete would not, so stay with SaveChanges.";
+        if (key is null || write.OtherFilters)
+            return "Each statement finds its row by more than its key: stay with SaveChanges.";
+        if (write.Kind == WriteKind.Delete
+            && mapped.Entity.GetReferencingForeignKeys().FirstOrDefault(fk => fk.DeleteBehavior is DeleteBehavior.ClientCascade or DeleteBehavior.ClientSetNull) is { } fk)
+            return $"Deleting a {mapped.Entity.ClrType.Name} makes EF Core change the {fk.DeclaringEntityType.ClrType.Name} rows it has loaded: ExecuteDelete would leave them to the database.";
+        return SetValues(write, queries) switch
+        {
+            _ when write.Kind == WriteKind.Delete => null,
+            null => "ExecuteUpdate fits only if every row gets the same values, and they are hidden here: EnableSensitiveDataLogging() shows them.",
+            { Same: false } => "Each row gets its own values: only SaveChanges writes them in one go.",
+            _ => null,
+        };
+    }
+
+    private sealed record SetValuesSeen(bool Same, ImmutableArray<object?> First);
+
+    /// <summary>Whether every UPDATE of the loop set the same values; null when they are hidden.</summary>
+    private static SetValuesSeen? SetValues(SqlWrite write, List<QueryRecord> queries)
+    {
+        var first = ImmutableArray.CreateBuilder<object?>();
+        var same = true;
+        foreach (var value in write.Sets)
+        {
+            if (value.Parameter is null)
+            {
+                first.Add(null);
+                continue;
+            }
+            var values = ValuesOf(value.Parameter, queries);
+            if (values.IsEmpty)
+                return null;
+            same &= values.Distinct().Count() == 1;
+            first.Add(values[0]);
+        }
+        return new SetValuesSeen(same, first.ToImmutable());
+    }
+
+    private static FixOption OneStatement(
+        SqlWrite write, Mapped mapped, string set, IProperty key, ImmutableArray<object?> keyValues, List<QueryRecord> queries, int loopQueries, string title,
+        string before = "")
+    {
+        var e = Letter(mapped.Entity);
+        var keys = Camel(key.Name) + "s";
+        var seen = SetValues(write, queries);
+        var setters = write.Sets.Select((value, i) =>
+            mapped.Property(value.Column) is { } property
+                ? $".SetProperty({e} => {e}.{property.Name}, {(value.Parameter is null ? "/* as the loop sets it */ default" : seen is null ? "/* the value */ default" : Literal(seen.First[i]))})"
+                : $"/* {value.Column}, as the loop sets it */");
+        var method = write.Kind == WriteKind.Update ? "ExecuteUpdateAsync" : "ExecuteDeleteAsync";
+        return new FixOption(
+            title, method[..^5],
+            [
+                new(KeyList(keys, key, keyValues)),
+                new($"await db.{set}"),
+                new($"    .Where({e} => {keys}.Contains({e}.{key.Name}))"),
+                new(write.Kind == WriteKind.Update ? $"    .ExecuteUpdateAsync(s => s{string.Concat(setters)});" : "    .ExecuteDeleteAsync();"),
+            ],
+            1, loopQueries,
+            $"{before}{method} returns how many rows it changed. Global query filters apply to it as they did to the loop.");
     }
 
     private sealed record Context(
