@@ -1,0 +1,107 @@
+using System.Collections.Frozen;
+using System.Data.Common;
+using System.Diagnostics;
+using EFQueryProfiler.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
+
+namespace EFQueryProfiler.Capture;
+
+internal sealed class EfCoreCommandObserver(ProfileContext profiles, ILogger<EfCoreCommandObserver> logger)
+    : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+{
+    private static readonly FrozenSet<string> ObservedEvents = new[]
+    {
+        RelationalEventId.CommandExecuting,
+        RelationalEventId.CommandExecuted,
+        RelationalEventId.CommandError,
+        RelationalEventId.CommandCanceled,
+        RelationalEventId.DataReaderDisposing,
+    }.Select(id => id.Name!).ToFrozenSet();
+
+    private readonly Lock _lock = new();
+    private readonly List<IDisposable> _subscriptions = [];
+    private IDisposable? _allListeners;
+    private bool _disposed;
+
+    public void Start() => _allListeners ??= DiagnosticListener.AllListeners.Subscribe(this);
+
+    public void OnNext(DiagnosticListener listener)
+    {
+        if (listener.Name != DbLoggerCategory.Name)
+            return;
+
+        lock (_lock)
+        {
+            // The filter must not depend on the current profile: EF Core remembers a "no" for a second and skips its events.
+            if (!_disposed)
+                _subscriptions.Add(listener.Subscribe(this, ObservedEvents.Contains));
+        }
+    }
+
+    public void OnNext(KeyValuePair<string, object?> diagnostic)
+    {
+        if (profiles.Current is not { } recorder)
+            return;
+
+        try
+        {
+            Record(recorder, diagnostic.Key, diagnostic.Value);
+        }
+        catch (Exception exception)
+        {
+            // Throwing from here would surface inside the application's own query.
+            logger.LogWarning(exception, "The query profiler could not record {Event}.", diagnostic.Key);
+        }
+    }
+
+    private static void Record(ProfileRecorder recorder, string eventName, object? payload)
+    {
+        switch (payload)
+        {
+            case CommandExecutedEventData e:
+                End(e, CommandOutcome.Completed);
+                break;
+            case CommandErrorEventData e:
+                End(e, CommandOutcome.Failed, new CommandError(e.Exception.GetType().Name, (e.Exception as DbException)?.SqlState));
+                break;
+            case CommandEndEventData e when eventName == RelationalEventId.CommandCanceled.Name:
+                End(e, CommandOutcome.Cancelled);
+                break;
+            case CommandEventData e when eventName == RelationalEventId.CommandExecuting.Name:
+                recorder.BeginCommand(e.CommandId, e.LogCommandText, e.ExecuteMethod, e.CommandSource);
+                break;
+            case DataReaderDisposingEventData e:
+                recorder.UpdateCommand(e.CommandId, command => command with { ReadMs = e.Duration.TotalMilliseconds });
+                break;
+        }
+
+        void End(CommandEndEventData e, CommandOutcome outcome, CommandError? error = null) =>
+            recorder.UpdateCommand(e.CommandId, command => command with
+            {
+                Outcome = outcome,
+                DurationMs = e.Duration.TotalMilliseconds,
+                Error = error,
+            });
+    }
+
+    public void OnCompleted()
+    {
+    }
+
+    public void OnError(Exception error)
+    {
+    }
+
+    public void Dispose()
+    {
+        _allListeners?.Dispose();
+        lock (_lock)
+        {
+            _disposed = true;
+            _subscriptions.ForEach(subscription => subscription.Dispose());
+            _subscriptions.Clear();
+        }
+    }
+}

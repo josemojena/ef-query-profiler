@@ -1,12 +1,13 @@
 namespace EFQueryProfiler.Capture;
 
-internal static class ProfileContext
+// One per app, not static: EF Core's events reach every app in the process, and each must only see its own requests.
+internal sealed class ProfileContext
 {
-    private static readonly AsyncLocal<ProfileRecorder?> CurrentRecorder = new();
+    private readonly AsyncLocal<ProfileRecorder?> _current = new();
 
-    public static ProfileRecorder? Current
+    public ProfileRecorder? Current
     {
-        get => CurrentRecorder.Value;
-        set => CurrentRecorder.Value = value;
+        get => _current.Value;
+        set => _current.Value = value;
     }
 }

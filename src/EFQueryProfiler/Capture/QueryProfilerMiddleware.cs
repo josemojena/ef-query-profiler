@@ -6,6 +6,7 @@ namespace EFQueryProfiler.Capture;
 
 internal sealed class QueryProfilerMiddleware(
     RequestDelegate next,
+    ProfileContext profiles,
     ProfileHistory history,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
@@ -29,8 +30,8 @@ internal sealed class QueryProfilerMiddleware(
             return Task.CompletedTask;
         });
 
-        var previous = ProfileContext.Current;
-        ProfileContext.Current = recorder;
+        var previous = profiles.Current;
+        profiles.Current = recorder;
         var outcome = ProfileOutcome.Failed;
         try
         {
@@ -44,7 +45,7 @@ internal sealed class QueryProfilerMiddleware(
         }
         finally
         {
-            ProfileContext.Current = previous;
+            profiles.Current = previous;
             history.Add(recorder.Complete(context, outcome));
         }
     }

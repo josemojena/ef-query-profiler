@@ -14,17 +14,21 @@ public sealed class ProfiledApp : IAsyncDisposable
 
     public HttpClient Client => _app.GetTestClient();
 
+    public IServiceProvider Services => _app.Services;
+
     internal ProfileHistory History => _app.Services.GetRequiredService<ProfileHistory>();
 
     public static async Task<ProfiledApp> StartAsync(
         Action<WebApplication> map,
         string environment = "Development",
-        Dictionary<string, string?>? settings = null)
+        Dictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(settings ?? []);
         builder.Services.AddQueryProfiler();
+        services?.Invoke(builder.Services);
 
         var app = builder.Build();
         app.UseQueryProfiler();

@@ -16,10 +16,10 @@ public sealed class MiddlewareTests
     [Fact]
     public async Task Concurrent_requests_each_get_their_own_profile()
     {
-        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/items/{id:int}", async (int id) =>
+        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/items/{id:int}", async (int id, ProfileContext profiles) =>
         {
             await Task.Delay(Random.Shared.Next(5, 30));
-            return ProfileContext.Current?.Token;
+            return profiles.Current?.Token;
         }));
 
         var responses = await Task.WhenAll(Enumerable.Range(1, 20).Select(id => app.Client.GetAsync($"/items/{id}", Ct)));
@@ -73,9 +73,9 @@ public sealed class MiddlewareTests
     public async Task A_request_the_client_abandons_is_recorded_as_cancelled()
     {
         var entered = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/slow", async (CancellationToken ct) =>
+        await using var app = await ProfiledApp.StartAsync(web => web.MapGet("/slow", async (ProfileContext profiles, CancellationToken ct) =>
         {
-            entered.TrySetResult(ProfileContext.Current!.Token);
+            entered.TrySetResult(profiles.Current!.Token);
             await Task.Delay(TimeSpan.FromSeconds(30), ct);
         }));
         using var client = CancellationTokenSource.CreateLinkedTokenSource(Ct);

@@ -1,5 +1,6 @@
 extern alias ControllersApiSample;
 
+using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -18,14 +19,17 @@ public abstract class QueryLabTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
 
     protected async Task<(string Json, int Commands)> GetAsync(string route)
     {
-        var client = factory.WithDatabase(postgres)
+        var app = factory.WithDatabase(postgres)
             .WithWebHostBuilder(host => host.ConfigureTestServices(services =>
-                services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(_commands))))
-            .CreateClient();
+                services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(_commands))));
+        var client = app.CreateClient();
         await client.GetAsync("/health", Ct);
 
         _commands.Reset();
         var json = await client.GetStringAsync(route, Ct);
+
+        var profile = Assert.Single(app.Services.GetRequiredService<ProfileHistory>().Snapshot(), p => p.Route == route);
+        Assert.Equal(_commands.Count, profile.Commands.Count);
         return (json, _commands.Count);
     }
 

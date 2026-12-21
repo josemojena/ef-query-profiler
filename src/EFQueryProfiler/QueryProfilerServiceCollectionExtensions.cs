@@ -1,4 +1,5 @@
 using EFQueryProfiler;
+using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -13,6 +14,8 @@ public static class QueryProfilerServiceCollectionExtensions
             services.AddOptions<QueryProfilerOptions>().Configure(configure ?? (_ => { }));
             services.TryAddSingleton(TimeProvider.System);
             services.TryAddSingleton<ProfileHistory>();
+            services.TryAddSingleton<ProfileContext>();
+            services.TryAddSingleton<EfCoreCommandObserver>();
             return services;
         }
     }

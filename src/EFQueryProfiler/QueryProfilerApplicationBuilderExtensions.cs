@@ -22,6 +22,7 @@ public static class QueryProfilerApplicationBuilderExtensions
             if (!environment.IsDevelopment() || configuration["EF_QUERY_PROFILER_DISABLED"] == "1")
                 return app;
 
+            services.GetRequiredService<EfCoreCommandObserver>().Start();
             return app.UseMiddleware<QueryProfilerMiddleware>();
         }
     }
