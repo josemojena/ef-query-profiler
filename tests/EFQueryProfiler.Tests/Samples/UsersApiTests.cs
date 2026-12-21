@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
@@ -28,6 +29,17 @@ public abstract class UsersApiTests<TEntryPoint>(WebApplicationFactory<TEntryPoi
         Assert.Equal("/users/{id:int}", profile.Request.Route);
         Assert.Equal(ExpectedHandler, profile.Request.Handler);
         Assert.Equal(200, profile.Response?.Status);
+    }
+
+    [Fact]
+    public async Task The_profiler_api_lists_the_request()
+    {
+        var client = _app.CreateClient();
+        var token = Assert.Single((await client.GetAsync("/users/1", Ct)).Headers.GetValues(QueryProfilerMiddleware.TokenHeader));
+
+        var profiles = await client.GetFromJsonAsync<JsonElement>("/_profiler/api/profiles", Ct);
+
+        Assert.Contains(profiles.EnumerateArray(), p => p.GetProperty("token").GetString() == token);
     }
 
     [Fact]

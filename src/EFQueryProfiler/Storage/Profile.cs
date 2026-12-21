@@ -8,6 +8,7 @@ internal sealed record Profile
 {
     public int SchemaVersion => 1;
     public required string Token { get; init; }
+    public string? ParentToken { get; init; }
     public required ProfileKind Kind { get; init; }
     public required RequestInfo Request { get; init; }
     public ResponseInfo? Response { get; init; }

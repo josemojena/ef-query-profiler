@@ -21,6 +21,21 @@ internal sealed class ProfileHistory(ProfileLimits limits)
         }
     }
 
+    public Profile? Find(string token)
+    {
+        lock (_lock)
+            return _newestFirst.Find(entry => entry.Profile.Token == token).Profile;
+    }
+
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _newestFirst.Clear();
+            _bytes = 0;
+        }
+    }
+
     public IReadOnlyList<Profile> Snapshot()
     {
         lock (_lock)

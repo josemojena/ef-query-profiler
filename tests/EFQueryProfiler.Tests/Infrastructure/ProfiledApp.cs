@@ -1,5 +1,6 @@
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,9 @@ public sealed class ProfiledApp : IAsyncDisposable
     public HttpClient Client => _app.GetTestClient();
 
     public IServiceProvider Services => _app.Services;
+
+    public Task<HttpContext> SendAsync(Action<HttpContext> configure) =>
+        _app.GetTestServer().SendAsync(configure, TestContext.Current.CancellationToken);
 
     internal ProfileHistory History => _app.Services.GetRequiredService<ProfileHistory>();
 

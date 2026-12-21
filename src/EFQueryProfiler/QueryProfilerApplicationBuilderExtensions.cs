@@ -1,8 +1,12 @@
+using EFQueryProfiler;
+using EFQueryProfiler.Api;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.AspNetCore.Builder;
 
@@ -22,7 +26,12 @@ public static class QueryProfilerApplicationBuilderExtensions
             if (!environment.IsDevelopment() || configuration["EF_QUERY_PROFILER_DISABLED"] == "1")
                 return app;
 
+            if (app is not IEndpointRouteBuilder endpoints)
+                throw new InvalidOperationException(
+                    "app.UseQueryProfiler() needs the WebApplication from WebApplication.CreateBuilder(args).Build().");
+
             services.GetRequiredService<EfCoreCommandObserver>().Start();
+            ProfilerApi.Map(endpoints, services.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.BasePath);
             return app.UseMiddleware<QueryProfilerMiddleware>();
         }
     }

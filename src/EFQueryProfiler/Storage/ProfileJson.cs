@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EFQueryProfiler.Api;
 
 namespace EFQueryProfiler.Storage;
 
@@ -9,6 +10,10 @@ namespace EFQueryProfiler.Storage;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Profile))]
+[JsonSerializable(typeof(ProfileListItem[]))]
+[JsonSerializable(typeof(ProfilerStats))]
+[JsonSerializable(typeof(ProfilerMeta))]
+[JsonSerializable(typeof(ApiError))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(long))]

@@ -25,6 +25,7 @@ public static class QueryProfilerServiceCollectionExtensions
             services.TryAddSingleton(new ProfileLimits());
             services.TryAddSingleton<ProfileHistory>();
             services.TryAddSingleton<ProfileContext>();
+            services.TryAddSingleton<ActiveProfiles>();
             services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
             return services;

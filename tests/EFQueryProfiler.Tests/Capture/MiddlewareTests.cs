@@ -145,9 +145,11 @@ public sealed class MiddlewareTests
             new() { ["EF_QUERY_PROFILER_DISABLED"] = disabled });
 
         var response = await app.Client.GetAsync("/ok", Ct);
+        var api = await app.Client.GetAsync("/_profiler/api/profiles", Ct);
 
         Assert.False(response.Headers.Contains(TokenHeader));
         Assert.Empty(app.History.Snapshot());
+        Assert.Equal(HttpStatusCode.NotFound, api.StatusCode);
     }
 
     [Fact]

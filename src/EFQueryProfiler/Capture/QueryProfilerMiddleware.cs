@@ -11,6 +11,7 @@ internal sealed class QueryProfilerMiddleware(
     ProfileContext profiles,
     ProfileHistory history,
     ProfileLimits limits,
+    ActiveProfiles active,
     ProfileTerminal terminal,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
@@ -19,11 +20,19 @@ internal sealed class QueryProfilerMiddleware(
 
     private readonly QueryProfilerOptions _options = options.Value;
     private readonly PathString _basePath = options.Value.BasePath;
-    private int _active;
-
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments(_basePath) || !TryStartProfile())
+        if (context.Request.Path.StartsWithSegments(_basePath))
+        {
+            await next(context);
+            return;
+        }
+
+        var request = context.Request;
+        var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
+        // The query string is left out: it often carries tokens and other values.
+        var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time);
+        if (!active.TryAdd(recorder))
         {
             await next(context);
             return;
@@ -31,28 +40,16 @@ internal sealed class QueryProfilerMiddleware(
 
         try
         {
-            await ProfileAsync(context);
+            await ProfileAsync(context, recorder);
         }
         finally
         {
-            Interlocked.Decrement(ref _active);
+            active.Remove(recorder);
         }
     }
 
-    private bool TryStartProfile()
+    private async Task ProfileAsync(HttpContext context, ProfileRecorder recorder)
     {
-        if (Interlocked.Increment(ref _active) <= limits.ActiveProfiles)
-            return true;
-        Interlocked.Decrement(ref _active);
-        return false;
-    }
-
-    private async Task ProfileAsync(HttpContext context)
-    {
-        var request = context.Request;
-        var kind = request.Headers.Accept.ToString().Contains("text/html") ? ProfileKind.Document : ProfileKind.Api;
-        // The query string is left out: it often carries tokens and other values.
-        var recorder = new ProfileRecorder(kind, request.Method, request.PathBase + request.Path, limits, time);
         context.Response.OnStarting(() =>
         {
             context.Response.Headers[TokenHeader] = recorder.Token;
