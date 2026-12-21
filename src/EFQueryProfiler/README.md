@@ -3,8 +3,9 @@
 A development-time profiler for EF Core. For every request your app serves, it shows the SQL that
 EF Core ran, how long each query took, how many rows it read, and the line of your code that ran
 it. It finds N+1 loops, repeated queries and slow ones, and suggests the LINQ that fixes each
-loop. It shows all this in a browser panel at `/_profiler` and, if you want, as one line per
-request in the terminal.
+loop. It reads each statement for hints, such as a `LIKE` no index can use, and on PostgreSQL
+shows the plan the database would choose for it. It shows all this in a browser panel at
+`/_profiler` and, if you want, as one line per request in the terminal.
 
 > Prerelease. The API can still change before 1.0.
 
@@ -94,6 +95,10 @@ using var _ = QueryProfiler.BeginOperation("Users.Import");
 - Parameter values, text literals and SQL comments are hidden unless EF Core itself would log
   them, which takes `EnableSensitiveDataLogging()`. The profiler never records query strings.
 - Profiles are kept only in memory: the last 100 requests, up to 32 MB.
+- The database is asked for a plan only when you press Explain plan, and only about a query the
+  profile recorded: the panel cannot send SQL of its own. `EXPLAIN` estimates without running the
+  query. It runs on a connection of its own, made from your DbContext's, in a read-only
+  transaction with a 5-second limit that is rolled back, and no profile records it.
 
 ## Requirements
 

@@ -66,6 +66,8 @@ internal sealed record QueryRecord
     public int? ChangedRows { get; init; }
     public required QueryOutcome Outcome { get; init; }
     public RecordError? Error { get; init; }
+    /// <summary>The database the panel can ask about this query, when it is one it can ask.</summary>
+    public DatabaseReference? Database { get; init; }
     /// <summary>The app's line that ran the query, innermost only: frames further out may be stale.</summary>
     public ImmutableArray<OriginFrame>? Origin { get; init; }
     [JsonIgnore] public string? DuplicateKey { get; init; }
@@ -81,6 +83,10 @@ internal sealed record QueryRecord
     [JsonIgnore] public DbCommandMethod Method { get; init; }
     [JsonIgnore] public CommandSource Source { get; init; }
 }
+
+/// <param name="Id">The DbContext that ran the query, whose connection settings the panel's questions copy.</param>
+/// <param name="Measurable">Whether the query may be run to measure it.</param>
+internal sealed record DatabaseReference(string Id, string Provider, bool Measurable);
 
 internal sealed record RecordError(string Message, string? Code)
 {

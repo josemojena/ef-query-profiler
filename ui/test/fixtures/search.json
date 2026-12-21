@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "a71852",
+    "token": "373b54",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,8 +11,8 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797869464102,
-    "durationMs": 48.27,
+    "startedAt": 1797871499033,
+    "durationMs": 46.86,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
@@ -22,8 +22,8 @@
             "id": "op_1",
             "model": "Users",
             "action": "ToListAsync",
-            "startMs": 31.88,
-            "durationMs": 13.8,
+            "startMs": 29.96,
+            "durationMs": 14.62,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserSearch.cs",
@@ -44,11 +44,16 @@
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nWHERE u.\"Name\" LIKE @text_contains\nORDER BY u.\"Name\"\nLIMIT @p2 OFFSET @p",
             "params": [],
             "fingerprint": "3a48484c5da1",
-            "startMs": 31.88,
-            "durationMs": 12.6,
-            "readMs": 1.2,
+            "startMs": 29.96,
+            "durationMs": 13.47,
+            "readMs": 1.15,
             "rows": 6,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserSearch.cs",
@@ -62,7 +67,7 @@
     "warnings": [],
     "summary": {
         "queryCount": 1,
-        "dbTimeMs": 12.6,
+        "dbTimeMs": 13.47,
         "operationCount": 1,
         "errorCount": 0
     }

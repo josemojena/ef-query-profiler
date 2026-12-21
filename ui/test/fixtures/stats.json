@@ -1,32 +1,40 @@
 {
-    "profiles": 3,
+    "profiles": 5,
     "kinds": {
-        "api": 3
+        "api": 5
     },
     "slowest": [
         {
-            "fingerprint": "e82401a81fdc",
-            "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
+            "fingerprint": "3a48484c5da1",
+            "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nWHERE u.\"Name\" LIKE @text_contains\nORDER BY u.\"Name\"\nLIMIT @p2 OFFSET @p",
             "count": 1,
-            "totalMs": 6.56,
-            "maxMs": 6.56,
-            "token": "53217a"
-        },
-        {
-            "fingerprint": "af2de701661a",
-            "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
-            "count": 6,
-            "totalMs": 11.33,
-            "maxMs": 4.98,
-            "token": "c4ec12"
+            "totalMs": 13.47,
+            "maxMs": 13.47,
+            "token": "373b54"
         },
         {
             "fingerprint": "798c80f5ac8c",
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "count": 1,
-            "totalMs": 2.92,
-            "maxMs": 2.92,
-            "token": "c4ec12"
+            "totalMs": 2.57,
+            "maxMs": 2.57,
+            "token": "29bd38"
+        },
+        {
+            "fingerprint": "e82401a81fdc",
+            "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
+            "count": 1,
+            "totalMs": 1.42,
+            "maxMs": 1.42,
+            "token": "9b3a86"
+        },
+        {
+            "fingerprint": "af2de701661a",
+            "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
+            "count": 6,
+            "totalMs": 4.96,
+            "maxMs": 1.33,
+            "token": "29bd38"
         }
     ],
     "repeated": [
@@ -34,57 +42,72 @@
             "fingerprint": "af2de701661a",
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "count": 6,
-            "totalMs": 11.33,
-            "maxMs": 4.98,
-            "token": "c4ec12"
+            "totalMs": 4.96,
+            "maxMs": 1.33,
+            "token": "29bd38"
         },
         {
             "fingerprint": "798c80f5ac8c",
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "count": 1,
-            "totalMs": 2.92,
-            "maxMs": 2.92,
-            "token": "c4ec12"
+            "totalMs": 2.57,
+            "maxMs": 2.57,
+            "token": "29bd38"
         },
         {
             "fingerprint": "e82401a81fdc",
             "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
             "count": 1,
-            "totalMs": 6.56,
-            "maxMs": 6.56,
-            "token": "53217a"
+            "totalMs": 1.42,
+            "maxMs": 1.42,
+            "token": "9b3a86"
+        },
+        {
+            "fingerprint": "3a48484c5da1",
+            "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nWHERE u.\"Name\" LIKE @text_contains\nORDER BY u.\"Name\"\nLIMIT @p2 OFFSET @p",
+            "count": 1,
+            "totalMs": 13.47,
+            "maxMs": 13.47,
+            "token": "373b54"
         }
     ],
     "models": [
         {
             "model": "Users",
-            "operations": 2,
-            "totalMs": 12.05
+            "operations": 3,
+            "totalMs": 19.81
         },
         {
             "model": "Posts",
             "operations": 6,
-            "totalMs": 11.6
+            "totalMs": 5.13
         }
     ],
     "routes": [
         {
+            "path": "/lab/search",
+            "requests": 1,
+            "queries": 1,
+            "dbTimeMs": 13.47,
+            "warnings": 0
+        },
+        {
             "path": "/lab/nplus1",
             "requests": 1,
             "queries": 7,
-            "dbTimeMs": 14.25,
+            "dbTimeMs": 7.53,
             "warnings": 1
         },
         {
             "path": "/lab/fixed",
             "requests": 1,
             "queries": 1,
-            "dbTimeMs": 6.56,
+            "dbTimeMs": 1.42,
             "warnings": 0
         },
         {
             "path": "/health",
-            "requests": 1,
+            "requests": 2,
             "queries": 0,
             "dbTimeMs": 0,
             "warnings": 0

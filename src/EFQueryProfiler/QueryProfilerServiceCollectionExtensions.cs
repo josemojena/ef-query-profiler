@@ -1,4 +1,5 @@
 using EFQueryProfiler;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
@@ -38,6 +39,7 @@ public static class QueryProfilerServiceCollectionExtensions
                 provider.GetRequiredService<IOptions<QueryProfilerOptions>>().Value.CaptureOrigin));
             services.TryAddSingleton<EfCoreCommandObserver>();
             services.TryAddSingleton<ProfileTerminal>();
+            services.TryAddSingleton<QueryExplainer>();
             return services;
         }
     }

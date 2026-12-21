@@ -30,6 +30,7 @@ internal static class ProfilerApi
         api.MapGet("/profiles/{token}", GetProfile);
         api.MapGet("/profiles/{token}/fixes", GetFixes);
         api.MapGet("/profiles/{token}/findings", GetFindings);
+        api.MapGet("/profiles/{token}/queries/{id}/analysis", AnalyzeAsync);
         api.MapDelete("/profiles", ClearProfiles);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
@@ -86,6 +87,20 @@ internal static class ProfilerApi
         history.Find(token) is { } profile
             ? TypedResults.Json(HintAnalyzer.Findings(profile), ProfileJson.Default.DictionaryStringImmutableArrayFinding)
             : TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
+
+    // A GET that asks the database: it needs the profiler's header, which another site's page cannot send.
+    private static async Task<Results<JsonHttpResult<QueryAnalysis>, JsonHttpResult<ApiError>>> AnalyzeAsync(
+        string token, string id, string? measure, HttpContext http, ProfileHistory history, QueryExplainer explainer, CancellationToken cancellationToken)
+    {
+        if (!http.Request.Headers.ContainsKey(LocalOnlyFilter.ActionHeader))
+            return TypedResults.Json(new ApiError("forbidden"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status403Forbidden);
+        if (history.Find(token)?.Queries.FirstOrDefault(q => q.Id == id) is not { } query)
+            return TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
+        var (analysis, refusal) = await explainer.AnalyzeAsync(query, measure == "1", cancellationToken);
+        return analysis is not null
+            ? TypedResults.Json(analysis, ProfileJson.Default.QueryAnalysis)
+            : TypedResults.Json(new ApiError(refusal!.Error, refusal.Message), ProfileJson.Default.ApiError, statusCode: refusal.Status);
+    }
 
     private static Results<ServerSentEventsResult<string>, StatusCodeHttpResult> Stream(
         ProfileEvents events, ProfileLimits limits, CancellationToken cancellationToken) =>

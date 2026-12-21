@@ -61,7 +61,7 @@ describe("the panel, fed by the .NET API", () => {
     const operations = text(page({ profile: nplus1 as Profile, tab: "operations" }));
     assert.match(operations, /Users\.ToListAsync .* 1 query/);
     assert.doesNotMatch(operations, /\{\}/);
-    assert.match(text(page({ view: "stats", stats: stats as Stats })), /By model Model Operations Time Users 2 [\d.]+ ms Posts 6 [\d.]+ ms/);
+    assert.match(text(page({ view: "stats", stats: stats as Stats })), /By model Model Operations Time Users 3 [\d.]+ ms Posts 6 [\d.]+ ms/);
   });
 
   it("opens an N+1 on the LINQ that replaces its loop, with the evidence behind it", () => {
@@ -76,8 +76,8 @@ describe("the panel, fed by the .NET API", () => {
 
   it("shows the rows each query read", () => {
     const queries = text(page({ profile: nplus1 as Profile }));
-    assert.match(queries, /Users\.ToListAsync 6 /);
-    assert.match(queries, /N\+1 ×6 Posts\.ToListAsync · 6 times from the same place Fix the N\+1 › 6 × 2 /);
+    assert.match(queries, /Users\.ToListAsync Explain › 6 /);
+    assert.match(queries, /N\+1 ×6 Posts\.ToListAsync · 6 times from the same place Fix the N\+1 › Explain › 6 × 2 /);
   });
 
   it("shows the line each query came from", () => {
@@ -120,10 +120,16 @@ describe("the panel, fed by the .NET API", () => {
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   });
 
-  it("offers the fix of an N+1, which needs only the model, but no plan the server cannot give", () => {
+  it("offers the fix of an N+1 and the plan, but no measuring the server will not do", () => {
     const html = page({ profile: nplus1 as Profile });
     assert.match(html, /Fix the N\+1 ›/);
-    assert.doesNotMatch(html, /Explain ›/);
+    assert.match(html, /Explain ›/);
+    const open = text(page({ profile: nplus1 as Profile, expanded: new Set(["q_1"]) }));
+    assert.match(open, /Explain plan estimated Copy runnable SQL/);
+    assert.doesNotMatch(open, /Measure it/);
+    const measurable = structuredClone(nplus1 as Profile);
+    measurable.queries[0]!.database!.measurable = true;
+    assert.match(text(page({ profile: measurable, expanded: new Set(["q_1"]) })), /Measure it runs it, rolled back/);
     const statsPage = text(page({ view: "stats", stats: stats as Stats }));
     assert.doesNotMatch(statsPage, /Analysis of the session/);
     assert.match(text(page({ view: "stats", stats: stats as Stats, analyzes: true })), /Analysis of the session/);
@@ -155,7 +161,7 @@ describe("the hints a query's SQL gives", () => {
     assert.match(shown, /Show SQL/);
     assert.doesNotMatch(shown, /CREATE INDEX/);
     assert.match(shown, /EF Core docs.*PostgreSQL manual/);
-    assert.match(shown, /The connection that ran this query is not one the profiler can ask/);
+    assert.match(shown, /What it finds.*Explain plan asks the database for its estimate, without running the query\. $/);
   });
 });
 

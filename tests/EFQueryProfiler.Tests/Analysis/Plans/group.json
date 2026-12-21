@@ -1,0 +1,33 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Aggregate",
+      "Strategy": "Hashed",
+      "Partial Mode": "Simple",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 12.55,
+      "Total Cost": 14.25,
+      "Plan Rows": 170,
+      "Plan Width": 12,
+      "Disabled": false,
+      "Group Key": ["\"AuthorId\""],
+      "Planned Partitions": 0,
+      "Plans": [
+        {
+          "Node Type": "Seq Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "Posts",
+          "Alias": "p",
+          "Startup Cost": 0.00,
+          "Total Cost": 11.70,
+          "Plan Rows": 170,
+          "Plan Width": 4,
+          "Disabled": false
+        }
+      ]
+    }
+  }
+]

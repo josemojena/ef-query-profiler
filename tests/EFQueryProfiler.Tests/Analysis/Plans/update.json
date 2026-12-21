@@ -1,0 +1,35 @@
+[
+  {
+    "Plan": {
+      "Node Type": "ModifyTable",
+      "Operation": "Update",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "Users",
+      "Alias": "Users",
+      "Startup Cost": 0.15,
+      "Total Cost": 8.17,
+      "Plan Rows": 0,
+      "Plan Width": 0,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "Index Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "PK_Users",
+          "Relation Name": "Users",
+          "Alias": "Users",
+          "Startup Cost": 0.15,
+          "Total Cost": 8.17,
+          "Plan Rows": 1,
+          "Plan Width": 224,
+          "Disabled": false,
+          "Index Cond": "(\"Id\" = 1)"
+        }
+      ]
+    }
+  }
+]

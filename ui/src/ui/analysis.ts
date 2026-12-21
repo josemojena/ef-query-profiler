@@ -67,6 +67,7 @@ const explainable = (query: QueryRecord) =>
   query.database !== undefined && EXPLAINABLE.test(query.sql);
 const measurable = (query: QueryRecord) =>
   explainable(query) &&
+  query.database?.measurable !== false &&
   query.database?.provider !== "sqlite" &&
   READ.test(query.sql) &&
   !LOCKING.test(query.sql);
@@ -173,16 +174,15 @@ const codeHtml = (text: string) =>
 
 function pane(view: AnalysisView, query: QueryRecord, times: number): string {
   const active = view.tabs[query.id];
-  if (!explainable(query)) {
-    const said = `<div class="said">${query.database ? "The database has no plan for this statement." : "The connection that ran this query is not one the profiler can ask."}</div>`;
-    const found = view.findings[query.id];
-    // What the SQL alone shows needs no plan: the findings come first, the missing plan after.
-    return found?.length
-      ? findingsSection(view, query, { engine: "postgres", version: "", tables: [], findings: found }, "explain") + said
-      : said;
-  }
+  // What the SQL alone shows needs no plan: the findings come first, what the database can add after.
+  const found = view.findings[query.id];
+  const findings = found?.length
+    ? findingsSection(view, query, { engine: "postgres", version: "", tables: [], findings: found }, "explain")
+    : "";
+  if (!explainable(query))
+    return `${findings}<div class="said">${query.database ? "The database has no plan for this statement." : "The connection that ran this query is not one the profiler can ask."}</div>`;
   if (!active)
-    return `<div class="said">Explain plan asks the database for its estimate, without running the query. Measure it runs a read in a transaction that is rolled back.</div>`;
+    return `${findings}<div class="said">Explain plan asks the database for its estimate, without running the query.${measurable(query) ? " Measure it runs a read in a transaction that is rolled back." : ""}</div>`;
   const state = (active === "explain" ? view.estimates : view.measures)[query.id];
   if (!state || "loading" in state)
     return `<div class="said">${active === "measure" ? "Running it in a transaction that is rolled back…" : "Asking the database…"}</div>`;

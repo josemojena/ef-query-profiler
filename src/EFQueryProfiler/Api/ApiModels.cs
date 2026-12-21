@@ -40,7 +40,7 @@ internal sealed record ProfilerStats(
 /// <param name="Findings">The panel can ask for each profile's findings: the hints read from the SQL alone.</param>
 internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold, string Root, bool Findings);
 
-internal sealed record ApiError(string Error);
+internal sealed record ApiError(string Error, string? Message = null);
 
 internal sealed record PageRequest(string? Url);
 

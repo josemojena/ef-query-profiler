@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "53217a",
+    "token": "9b3a86",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,8 +11,8 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797864591452,
-    "durationMs": 63.45,
+    "startedAt": 1797871499636,
+    "durationMs": 47.24,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
@@ -22,8 +22,8 @@
             "id": "op_1",
             "model": "Users",
             "action": "ToListAsync",
-            "startMs": 56.04,
-            "durationMs": 8.96,
+            "startMs": 44.41,
+            "durationMs": 2.51,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -44,11 +44,16 @@
             "sql": "SELECT u.\"Id\", u.\"Name\", p.\"Title\", p.\"Id\"\nFROM \"Users\" AS u\nLEFT JOIN \"Posts\" AS p ON u.\"Id\" = p.\"AuthorId\"\nORDER BY u.\"Id\", p.\"Id\"",
             "params": [],
             "fingerprint": "e82401a81fdc",
-            "startMs": 56.04,
-            "durationMs": 6.56,
-            "readMs": 2.4,
+            "startMs": 44.41,
+            "durationMs": 1.42,
+            "readMs": 1.09,
             "rows": 12,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -62,7 +67,7 @@
     "warnings": [],
     "summary": {
         "queryCount": 1,
-        "dbTimeMs": 6.56,
+        "dbTimeMs": 1.42,
         "operationCount": 1,
         "errorCount": 0
     }

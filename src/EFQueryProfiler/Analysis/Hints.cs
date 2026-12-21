@@ -152,6 +152,10 @@ internal static class HintAnalyzer
         return found;
     }
 
+    /// <summary>One query's findings, without the profile around it.</summary>
+    public static ImmutableArray<Finding> Of(QueryRecord query) =>
+        Read(query.Sql) is { } sql ? Of(query, sql, HintRules.All) : [];
+
     public static ImmutableArray<Finding> Of(QueryRecord query, SqlQuery sql, IEnumerable<IQueryRule> rules)
     {
         var engine = Engine(query.Provider);

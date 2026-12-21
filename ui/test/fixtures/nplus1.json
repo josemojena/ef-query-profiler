@@ -1,6 +1,6 @@
 {
     "schemaVersion": 1,
-    "token": "c4ec12",
+    "token": "29bd38",
     "kind": "api",
     "request": {
         "method": "GET",
@@ -11,8 +11,8 @@
         "status": 200
     },
     "outcome": "completed",
-    "startedAt": 1797864591767,
-    "durationMs": 51.37,
+    "startedAt": 1797871499929,
+    "durationMs": 16.54,
     "framework": {
         "name": "aspnetcore",
         "version": "10.0.12"
@@ -22,8 +22,8 @@
             "id": "op_1",
             "model": "Users",
             "action": "ToListAsync",
-            "startMs": 19.88,
-            "durationMs": 3.09,
+            "startMs": 4.46,
+            "durationMs": 2.68,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -40,8 +40,8 @@
             "id": "op_2",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 37.17,
-            "durationMs": 5.07,
+            "startMs": 9.5,
+            "durationMs": 1.38,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -58,8 +58,8 @@
             "id": "op_3",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 43.43,
-            "durationMs": 1.72,
+            "startMs": 12,
+            "durationMs": 0.86,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -76,8 +76,8 @@
             "id": "op_4",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 45.46,
-            "durationMs": 0.94,
+            "startMs": 13.05,
+            "durationMs": 0.82,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -94,8 +94,8 @@
             "id": "op_5",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 46.7,
-            "durationMs": 2.26,
+            "startMs": 14.04,
+            "durationMs": 0.69,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -112,8 +112,8 @@
             "id": "op_6",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 49.32,
-            "durationMs": 0.85,
+            "startMs": 14.9,
+            "durationMs": 0.66,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -130,8 +130,8 @@
             "id": "op_7",
             "model": "Posts",
             "action": "ToListAsync",
-            "startMs": 50.5,
-            "durationMs": 0.76,
+            "startMs": 15.72,
+            "durationMs": 0.72,
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -152,11 +152,16 @@
             "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nORDER BY u.\"Id\"",
             "params": [],
             "fingerprint": "798c80f5ac8c",
-            "startMs": 19.88,
-            "durationMs": 2.92,
-            "readMs": 0.17,
+            "startMs": 4.46,
+            "durationMs": 2.57,
+            "readMs": 0.11,
             "rows": 6,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -172,11 +177,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 37.17,
-            "durationMs": 4.98,
-            "readMs": 0.09,
+            "startMs": 9.5,
+            "durationMs": 1.33,
+            "readMs": 0.05,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -192,11 +202,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 43.43,
-            "durationMs": 1.69,
-            "readMs": 0.03,
+            "startMs": 12,
+            "durationMs": 0.84,
+            "readMs": 0.02,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -212,11 +227,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 45.46,
-            "durationMs": 0.91,
+            "startMs": 13.05,
+            "durationMs": 0.79,
             "readMs": 0.03,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -232,11 +252,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 46.7,
-            "durationMs": 2.22,
-            "readMs": 0.04,
+            "startMs": 14.04,
+            "durationMs": 0.67,
+            "readMs": 0.02,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -252,11 +277,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 49.32,
-            "durationMs": 0.82,
-            "readMs": 0.03,
+            "startMs": 14.9,
+            "durationMs": 0.64,
+            "readMs": 0.02,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -272,11 +302,16 @@
             "sql": "SELECT p.\"Title\"\nFROM \"Posts\" AS p\nWHERE p.\"AuthorId\" = @user_Id\nORDER BY p.\"Id\"",
             "params": [],
             "fingerprint": "af2de701661a",
-            "startMs": 50.5,
-            "durationMs": 0.71,
-            "readMs": 0.05,
+            "startMs": 15.72,
+            "durationMs": 0.69,
+            "readMs": 0.03,
             "rows": 2,
             "outcome": "completed",
+            "database": {
+                "id": "AppDbContext",
+                "provider": "postgres",
+                "measurable": false
+            },
             "origin": [
                 {
                     "file": "samples/Shared/Lab/UserPostsQueries.cs",
@@ -303,7 +338,7 @@
     ],
     "summary": {
         "queryCount": 7,
-        "dbTimeMs": 14.25,
+        "dbTimeMs": 7.53,
         "operationCount": 7,
         "errorCount": 0
     }

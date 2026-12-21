@@ -1,3 +1,4 @@
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Storage;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -31,6 +32,8 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         Context = Context,
         Model = Model,
         Provider = Provider,
+        // Only PostgreSQL's plans are read for now; another provider's queries offer no Explain.
+        Database = Context is not null && HintAnalyzer.Engine(Provider) == "postgres" ? new DatabaseReference(Context.Name, "postgres", Measurable: false) : null,
         ListSizes = Text.ListSizes,
         Fingerprint = Text.Fingerprint,
         DuplicateKey = Text.DuplicateKey,

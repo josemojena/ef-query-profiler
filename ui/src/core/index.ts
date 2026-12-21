@@ -58,6 +58,8 @@ export type Provider = "postgres" | "mysql" | "sqlite";
 export interface DatabaseReference {
   id: string;
   provider: Provider;
+  /** False when the server will not run the query to measure it. */
+  measurable?: boolean;
 }
 
 export type Outcome = "completed" | "failed" | "cancelled";
