@@ -151,6 +151,16 @@ public sealed class MiddlewareTests
     }
 
     [Fact]
+    public async Task Invalid_options_stop_the_app_at_startup()
+    {
+        var error = await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(() =>
+            ProfiledApp.StartAsync(_ => { }, services: services =>
+                services.Configure<QueryProfilerOptions>(options => options.NPlusOneThreshold = 1)));
+
+        Assert.Contains(nameof(QueryProfilerOptions.NPlusOneThreshold), error.Message);
+    }
+
+    [Fact]
     public void Using_the_profiler_without_adding_its_services_fails_with_a_clear_message()
     {
         var app = WebApplication.CreateSlimBuilder().Build();

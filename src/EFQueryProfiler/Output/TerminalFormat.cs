@@ -1,0 +1,66 @@
+using System.Globalization;
+using EFQueryProfiler.Analysis;
+using EFQueryProfiler.Storage;
+
+namespace EFQueryProfiler.Output;
+
+internal static class TerminalFormat
+{
+    public const string Prefix = "[ef-query-profiler]";
+    private const int ShownWarnings = 5;
+
+    public static string Profile(Profile profile)
+    {
+        var (request, summary) = (profile.Request, profile.Summary);
+        var warnings = profile.Warnings.Length > 0 ? $" · {Count(profile.Warnings.Length, "warning")}" : "";
+        return $"{Prefix} {request.Method} {request.Url} {profile.Response?.Status.ToString(CultureInfo.InvariantCulture) ?? "-"}"
+            + $" · {Count(summary.QueryCount, "query", "queries")} · {Ms(summary.DbTimeMs)} ms in db"
+            + $" · {Count(summary.OperationCount, "operation")}{warnings} · {Ms(profile.DurationMs)} ms · {profile.Token}";
+    }
+
+    public static List<string> Warnings(Profile profile)
+    {
+        var rows = profile.Warnings
+            .Where(w => w.Kind != WarningKind.Truncated)
+            .Select(w => Describe(profile, w))
+            .Distinct()
+            .ToList();
+        var shown = rows.Take(ShownWarnings).ToList();
+        var width = shown.Select(row => row.What.Length).DefaultIfEmpty(0).Max();
+
+        var lines = shown.Select(row => $"{row.Name,-9}  {row.What.PadRight(width)}".TrimEnd()).ToList();
+        if (rows.Count > ShownWarnings)
+            lines.Add($"and {Count(rows.Count - ShownWarnings, "more warning")}");
+        if (profile.Summary.UnrecordedQueries is { } unrecorded)
+            lines.Add($"{Count(profile.Summary.QueryCount + unrecorded, "query", "queries")}: "
+                + $"the first {profile.Summary.QueryCount.ToString("N0", CultureInfo.InvariantCulture)} recorded, the rest only counted");
+        return lines;
+    }
+
+    private static (string Name, string What) Describe(Profile profile, Warning warning)
+    {
+        var query = profile.Queries.FirstOrDefault(q => q.Id == warning.QueryIds.FirstOrDefault());
+        var subject = (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
+        var amount = warning.Kind == WarningKind.Slow
+            ? $"{Math.Round(query?.DurationMs ?? 0).ToString(CultureInfo.InvariantCulture)} ms"
+            : Count(warning.QueryIds.Length, "time");
+        var name = warning.Kind switch
+        {
+            WarningKind.NPlusOne => "N+1",
+            WarningKind.Duplicate => "duplicate",
+            _ => "slow",
+        };
+        return (name, $"{subject}, {amount}");
+    }
+
+    private static string ShortSql(string sql)
+    {
+        var line = string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length > 40 ? line[..39] + "…" : line;
+    }
+
+    private static string Count(int n, string one, string? many = null) =>
+        $"{n.ToString("N0", CultureInfo.InvariantCulture)} {(n == 1 ? one : many ?? one + "s")}";
+
+    private static string Ms(double ms) => ms.ToString(CultureInfo.InvariantCulture);
+}

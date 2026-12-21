@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
+using EFQueryProfiler.Analysis;
 
 namespace EFQueryProfiler.Privacy;
 
@@ -10,7 +11,12 @@ internal static partial class SqlPrivacy
     public const string Redacted = "[redacted]";
 
     public static string HideTextAndComments(string sql) =>
-        LiteralOrComment.Replace(sql, match => match.Value.StartsWith('\'') ? "'?'" : "").Trim();
+        string.Concat(SqlTokenizer.Tokenize(sql).Select(token => token.Kind switch
+        {
+            SqlTokenKind.Text => "'?'",
+            SqlTokenKind.Comment => "",
+            _ => token.Value,
+        })).Trim();
 
     public static ImmutableArray<object?> ShowValues(string sql, IReadOnlyList<CommandParameter> parameters)
     {
@@ -44,9 +50,6 @@ internal static partial class SqlPrivacy
 
     [GeneratedRegex("pass(word)?|secret|token|api[-_]?key|authorization|cookie", RegexOptions.IgnoreCase)]
     private static partial Regex Secret { get; }
-
-    [GeneratedRegex(@"'(?:[^']|'')*'|/\*.*?\*/|--[^\n]*", RegexOptions.Singleline)]
-    private static partial Regex LiteralOrComment { get; }
 
     [GeneratedRegex(@"""?(?<column>[A-Za-z_]\w*)""?\s*=\s*[@:$](?<parameter>\w+)")]
     private static partial Regex Compared { get; }

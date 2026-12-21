@@ -34,7 +34,6 @@ public sealed class ProfileRecorderTests
 
         Assert.Equal(["q_1", "q_2", "q_3"], profile.Queries.Select(q => q.Id));
         Assert.Equal(2, profile.Summary.UnrecordedQueries);
-        Assert.Equal(WarningKind.Truncated, Assert.Single(profile.Warnings).Kind);
     }
 
     [Fact]

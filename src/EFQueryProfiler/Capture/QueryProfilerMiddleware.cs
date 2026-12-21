@@ -1,3 +1,5 @@
+using EFQueryProfiler.Analysis;
+using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -9,11 +11,13 @@ internal sealed class QueryProfilerMiddleware(
     ProfileContext profiles,
     ProfileHistory history,
     ProfileLimits limits,
+    ProfileTerminal terminal,
     TimeProvider time,
     IOptions<QueryProfilerOptions> options)
 {
     public const string TokenHeader = "X-Debug-Token";
 
+    private readonly QueryProfilerOptions _options = options.Value;
     private readonly PathString _basePath = options.Value.BasePath;
     private int _active;
 
@@ -71,7 +75,10 @@ internal sealed class QueryProfilerMiddleware(
         finally
         {
             profiles.Current = previous;
-            history.Add(recorder.Complete(context, outcome));
+            var profile = recorder.Complete(context, outcome);
+            profile = profile with { Warnings = ProfileAnalyzer.Analyze(profile, _options) };
+            history.Add(profile);
+            terminal.Write(profile);
         }
     }
 }

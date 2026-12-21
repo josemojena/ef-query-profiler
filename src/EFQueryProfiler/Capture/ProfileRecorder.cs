@@ -75,7 +75,6 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
             DurationMs = Math.Round(durationMs, 2),
             Framework = Framework,
             Queries = queries,
-            Warnings = unrecorded > 0 ? [new Warning(WarningKind.Truncated, [])] : [],
             Summary = new ProfileSummary(
                 queries.Length,
                 Math.Round(QueryTime.Busy(queries), 2),

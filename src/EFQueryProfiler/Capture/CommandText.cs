@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Privacy;
-using EFQueryProfiler.Storage;
 
 namespace EFQueryProfiler.Capture;
 

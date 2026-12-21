@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
 using Microsoft.AspNetCore.Http;

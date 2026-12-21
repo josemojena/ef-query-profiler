@@ -1,7 +1,10 @@
 using EFQueryProfiler;
 using EFQueryProfiler.Capture;
+using EFQueryProfiler.Output;
 using EFQueryProfiler.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -11,12 +14,19 @@ public static class QueryProfilerServiceCollectionExtensions
     {
         public IServiceCollection AddQueryProfiler(Action<QueryProfilerOptions>? configure = null)
         {
-            services.AddOptions<QueryProfilerOptions>().Configure(configure ?? (_ => { }));
+            services.AddOptions<QueryProfilerOptions>()
+                .Configure(configure ?? (_ => { }))
+                .Configure<IConfiguration>((options, configuration) =>
+                    options.Log |= configuration["EF_QUERY_PROFILER_LOG"] == "1")
+                .ValidateOnStart();
+            services.TryAddEnumerable(
+                ServiceDescriptor.Singleton<IValidateOptions<QueryProfilerOptions>, QueryProfilerOptionsValidator>());
             services.TryAddSingleton(TimeProvider.System);
             services.TryAddSingleton(new ProfileLimits());
             services.TryAddSingleton<ProfileHistory>();
             services.TryAddSingleton<ProfileContext>();
             services.TryAddSingleton<EfCoreCommandObserver>();
+            services.TryAddSingleton<ProfileTerminal>();
             return services;
         }
     }

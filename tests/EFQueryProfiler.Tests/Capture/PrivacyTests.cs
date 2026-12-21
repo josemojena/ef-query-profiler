@@ -20,6 +20,7 @@ public sealed class PrivacyTests(PostgresFixture postgres)
     public async Task A_secret_in_a_parameter_literal_tag_or_error_is_never_kept()
     {
         var logs = new LogCollector();
+        var terminal = new StringWriter();
         await using var app = await _capture.StartAppAsync(
             web => web.MapGet("/leak", async (AppDbContext db, CancellationToken ct) =>
             {
@@ -30,7 +31,9 @@ public sealed class PrivacyTests(PostgresFixture postgres)
                 await Assert.ThrowsAsync<PostgresException>(() =>
                     db.Database.SqlQueryRaw<int>($"SELECT '{Canary}'::int AS \"Value\"").ToListAsync(ct));
             }),
-            services => services.AddLogging(logging => logging.AddProvider(logs)));
+            services => services
+                .AddLogging(logging => logging.AddProvider(logs))
+                .Configure<QueryProfilerOptions>(options => (options.Log, options.Output) = (true, terminal)));
 
         var profile = await CommandCaptureTests.GetProfileAsync(app, "/leak");
 
@@ -39,6 +42,8 @@ public sealed class PrivacyTests(PostgresFixture postgres)
         Assert.Contains(profile.Queries, q => q.Sql.Contains("'?'"));
         Assert.DoesNotContain(Canary, Json(app));
         Assert.DoesNotContain(logs.From("EFQueryProfiler"), entry => entry.Contains(Canary));
+        Assert.Contains(profile.Token, terminal.ToString());
+        Assert.DoesNotContain(Canary, terminal.ToString());
     }
 
     private static string Json(ProfiledApp app) =>

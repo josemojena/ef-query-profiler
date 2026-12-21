@@ -61,7 +61,7 @@ public sealed class SqlPrivacyTests
         var text = CommandText.Capture(sql, sql, [], showValues: false, maxSqlLength: 20);
 
         Assert.Equal(sql[..20] + "…", text.Sql);
-        Assert.Equal(EFQueryProfiler.Storage.SqlShape.Fingerprint(sql), text.Fingerprint);
+        Assert.Equal(EFQueryProfiler.Analysis.SqlShape.Fingerprint(sql), text.Fingerprint);
     }
 
     [Fact]
