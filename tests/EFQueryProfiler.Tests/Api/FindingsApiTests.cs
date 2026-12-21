@@ -44,6 +44,24 @@ public sealed class FindingsApiTests(PostgresFixture postgres)
         Assert.True(paging["deep-offset"].GetProperty("unchecked").GetBoolean());
     }
 
+    [Theory]
+    [InlineData("a", "short-pattern")]
+    [InlineData("abc", "leading-wildcard")]
+    public async Task With_values_shown_the_pattern_contains_sends_decides_between_short_and_leading(string text, string rule)
+    {
+        await using var app = await ProfiledApp.StartAsync(
+            web => web.MapGet("/users", (AppDbContext db, string text, CancellationToken ct) => db.Users.Where(u => u.Name.Contains(text)).ToListAsync(ct)),
+            services: services => services.AddDbContext<AppDbContext>(db => db.UseNpgsql(postgres.ConnectionString).EnableSensitiveDataLogging()));
+
+        var response = await app.Client.GetAsync($"/users?text={text}", Ct);
+        var token = Assert.Single(response.Headers.GetValues(QueryProfilerMiddleware.TokenHeader));
+        var query = Assert.Single((await app.WaitForProfileAsync(token)).Queries);
+        var findings = await app.Client.GetFromJsonAsync<JsonElement>($"/_profiler/api/profiles/{token}/findings", Ct);
+
+        Assert.Equal($"%{text}%", Assert.Single(query.Params));
+        Assert.Equal([rule], findings.GetProperty(query.Id).EnumerateArray().Select(f => f.GetProperty("rule").GetString()));
+    }
+
     [Fact]
     public async Task Meta_offers_findings_and_an_unknown_profile_has_none()
     {

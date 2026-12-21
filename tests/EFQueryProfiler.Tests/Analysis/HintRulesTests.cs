@@ -110,11 +110,11 @@ public sealed partial class HintRulesTests
     {
         var like = $"""{Items} WHERE i."Name" LIKE @pattern ESCAPE ''""";
 
-        Single("leading-wildcard", Findings(like, ("pattern", "%ab")));
-        Assert.DoesNotContain(Findings(like, ("pattern", "ab%")), f => f.Rule == "leading-wildcard");
+        Single("leading-wildcard", Findings(like, ("pattern", "%abc")));
+        Assert.DoesNotContain(Findings(like, ("pattern", "abc%")), f => f.Rule == "leading-wildcard");
         Assert.True(Single("leading-wildcard", Findings(like)).Unchecked);
         Assert.DoesNotContain(Findings($"""{Items} WHERE i."Name" LIKE @text_startswith"""), f => f.Rule == "leading-wildcard");
-        Single("leading-wildcard", Findings($"""{Items} WHERE i."Name" ILIKE '%ab'""", values: true));
+        Single("leading-wildcard", Findings($"""{Items} WHERE i."Name" LIKE '%abc'""", values: true));
         Assert.True(Single("leading-wildcard", Findings($"""{Items} WHERE i."Name" LIKE '?'""")).Unchecked);
     }
 
@@ -126,6 +126,110 @@ public sealed partial class HintRulesTests
 
         Assert.DoesNotContain(findings, f => f.Rule is "leading-wildcard" or "not-in-subquery");
     }
+
+    [Theory]
+    [InlineData("'abc%'")]
+    [InlineData("'%abc%'")]
+    [InlineData("@pattern")]
+    public void Ilike_reads_every_row_whatever_its_pattern_starts_with(string pattern)
+    {
+        var finding = Single("insensitive-match", Findings($"""{Items} WHERE i."Name" ILIKE {pattern}""", values: true));
+
+        Assert.StartsWith("""ILIKE on "Name", which EF.Functions.ILike sends:""", finding.Message);
+        Assert.Equal("trigram", finding.Fix?.Kind);
+        Assert.DoesNotContain(Findings($"""{Items} WHERE i."Name" ILIKE {pattern}""", values: true), f => f.Rule == "leading-wildcard");
+    }
+
+    [Fact]
+    public void A_fixed_start_with_like_is_not_insensitive() =>
+        Assert.Empty(Findings($"""{Items} WHERE i."Name" LIKE 'abc%'""", values: true));
+
+    [Theory]
+    [InlineData("LIKE", "%ab%")]
+    [InlineData("LIKE", "%a_c%")]
+    [InlineData("ILIKE", "ab")]
+    public void A_pattern_without_three_characters_in_a_row_is_short(string op, string pattern)
+    {
+        var findings = Findings($"""{Items} WHERE i."Name" {op} @pattern""", ("pattern", pattern));
+
+        Assert.Equal(["short-pattern"], findings.Select(f => f.Rule));
+        Assert.Equal(Severity.Info, findings[0].Severity);
+    }
+
+    [Theory]
+    [InlineData("""LIKE @pattern""", "%abc%")]
+    [InlineData("""LIKE @pattern""", "%a\\%b%")]
+    [InlineData("""LIKE @pattern""", "ab%")]
+    [InlineData("""LIKE @text_contains""", null)]
+    public void A_long_enough_fixed_or_hidden_pattern_is_not_short(string like, string? pattern)
+    {
+        var sql = $"""{Items} WHERE i."Name" {like}""";
+
+        Assert.DoesNotContain(pattern is null ? Findings(sql) : Findings(sql, ("pattern", pattern)), f => f.Rule == "short-pattern");
+    }
+
+    [Fact]
+    public void An_or_across_two_columns_asks_for_an_index_on_each()
+    {
+        var finding = Single("or-across-columns", Findings($"""{Items} WHERE i."Name" = @text OR i."Note" = @text"""));
+
+        Assert.Equal("""OR between "Name" and "Note": an index on one column cannot find the rows of the other side.""", finding.Message);
+    }
+
+    [Theory]
+    [InlineData("""i."Score" = 1 OR i."Score" = 2""")]
+    [InlineData("""i."Note" = @text OR (i."Note" IS NULL AND @text IS NULL)""")]
+    [InlineData("""i."Name" = @text AND i."Note" = @text""")]
+    public void An_or_on_one_column_or_none_is_fine(string where) =>
+        Assert.DoesNotContain(Findings($"{Items} WHERE {where}"), f => f.Rule == "or-across-columns");
+
+    [Theory]
+    [InlineData("""i."Score" <> 3""", "<>")]
+    [InlineData("""NOT (i."Id" = ANY (@ids) AND i."Id" = ANY (@ids) IS NOT NULL)""", "NOT IN")]
+    public void A_lone_negation_does_not_narrow_the_read(string where, string op)
+    {
+        var finding = Single("not-equal", Findings($"{Items} WHERE {where}"));
+
+        Assert.Matches($"^\"(Score|Id)\" {op} …: a B-tree index finds rows by the values they have", finding.Message);
+    }
+
+    [Theory]
+    [InlineData("""i."Score" <> 3 AND i."Name" = @text""")]
+    [InlineData("""i."Score" <> 3 AND i."CreatedAt" >= @since""")]
+    [InlineData("""NOT (COALESCE(i."Id" IN (SELECT t."ItemId" FROM "Tags" AS t), FALSE))""")]
+    public void A_negation_beside_a_narrowing_condition_or_a_subquery_is_not_flagged(string where) =>
+        Assert.DoesNotContain(Findings($"{Items} WHERE {where}"), f => f.Rule == "not-equal");
+
+    [Theory]
+    [InlineData("=", "IS NULL")]
+    [InlineData("<>", "IS NOT NULL")]
+    public void Equals_null_is_never_true(string op, string instead)
+    {
+        var finding = Single("equals-null", Findings($"""{Items} WHERE i."Note" {op} NULL"""));
+
+        Assert.Equal(Severity.Problem, finding.Severity);
+        Assert.Equal($"""Write "Note" {instead}.""", finding.Fix?.Text);
+    }
+
+    [Fact]
+    public void Is_null_is_fine() =>
+        Assert.Empty(Findings($"""{Items} WHERE i."Note" IS NULL OR i."Note" IS NOT NULL"""));
+
+    [Fact]
+    public void Random_order_with_a_limit_sorts_every_row()
+    {
+        var finding = Single("random-order", Findings($"{Items} ORDER BY random() LIMIT @p"));
+
+        Assert.Equal(".Where(i => i.Id >= randomId).OrderBy(i => i.Id).Take(1)", finding.Fix?.Code);
+    }
+
+    [Fact]
+    public void Random_order_of_every_row_reads_them_all_anyway() =>
+        Assert.DoesNotContain(Findings($"{Items} ORDER BY random()"), f => f.Rule == "random-order");
+
+    [Fact]
+    public void An_in_subquery_is_fine() =>
+        Assert.Empty(Findings($"""{Items} WHERE i."Id" IN (SELECT t."ItemId" FROM "Tags" AS t)"""));
 
     [Fact]
     public void A_function_on_a_column_suggests_an_index_on_the_same_expression()
@@ -179,7 +283,7 @@ public sealed partial class HintRulesTests
 
         var finding = Single("huge-in-list", Findings(sql, sizes: new() { ["ids"] = 1500 }));
         Assert.StartsWith("""= ANY with an array of 1,500 values on "Id":""", finding.Message);
-        Assert.Empty(Findings(sql, sizes: new() { ["ids"] = 300 }));
+        Assert.DoesNotContain(Findings(sql, sizes: new() { ["ids"] = 300 }), f => f.Rule == "huge-in-list");
     }
 
     [Fact]

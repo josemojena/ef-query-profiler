@@ -1,0 +1,69 @@
+using System.Reflection;
+using EFQueryProfiler.Analysis;
+using EFQueryProfiler.Capture;
+
+namespace EFQueryProfiler.Tests.Analysis;
+
+// docs/rules.md is the inventory: these tests keep it and the catalog from drifting apart.
+public sealed class RuleInventoryTests
+{
+    private sealed record Row(string Rule, string Node, string Here, string Stage, string Positive, string Negative, string Notes);
+
+    private static readonly List<Row> Rows = Read();
+
+    [Fact]
+    public void Every_static_rule_is_in_the_catalog_with_the_engine_the_inventory_gives()
+    {
+        var listed = Rows.Where(r => r.Stage == "15").ToDictionary(r => r.Rule, r => r.Here);
+        var catalog = HintRules.All.ToDictionary(r => r.Id, r => r.Applies);
+
+        Assert.Equal(catalog.OrderBy(p => p.Key), listed.OrderBy(p => p.Key));
+    }
+
+    [Fact]
+    public void Every_static_rule_names_a_positive_and_a_negative_test_that_exist()
+    {
+        var tests = typeof(HintRulesTests).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(m => m.GetCustomAttributes<FactAttribute>().Any())
+            .Select(m => m.Name)
+            .ToHashSet();
+
+        Assert.All(Rows.Where(r => r.Stage == "15"), row =>
+        {
+            Assert.Contains(row.Positive, tests);
+            Assert.Contains(row.Negative, tests);
+        });
+    }
+
+    [Fact]
+    public void Every_rule_left_for_later_says_why_and_when()
+    {
+        Assert.All(Rows.Where(r => r.Stage != "15"), row =>
+        {
+            Assert.Contains(row.Stage, (string[])["16", "17", "20"]);
+            Assert.Equal(("—", "—", "—"), (row.Here, row.Positive, row.Negative));
+            Assert.NotEmpty(row.Notes);
+        });
+    }
+
+    [Fact]
+    public void The_inventory_lists_every_common_and_postgres_rule_of_the_node_version()
+    {
+        // Common rules run on every engine or on several; PostgreSQL's own name one engine.
+        var common = Rows.Count(r => r.Node == "*" || r.Node.Contains(' ', StringComparison.Ordinal));
+
+        Assert.Equal((29, 31), (common, Rows.Count - common));
+    }
+
+    private static List<Row> Read()
+    {
+        var path = Path.Combine(SourceOrigin.FindRoot(AppContext.BaseDirectory), "docs", "rules.md");
+        return
+        [
+            .. File.ReadLines(path)
+                .Where(line => line.StartsWith("| `", StringComparison.Ordinal))
+                .Select(line => line.Split('|').Skip(1).SkipLast(1).Select(cell => cell.Trim().Trim('`')).ToArray())
+                .Select(cells => new Row(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5], cells[6])),
+        ];
+    }
+}

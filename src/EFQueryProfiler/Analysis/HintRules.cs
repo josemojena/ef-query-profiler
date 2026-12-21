@@ -50,11 +50,41 @@ internal static class HintRules
             "https://www.postgresql.org/docs/current/pgtrgm.html#PGTRGM-INDEX",
             LeadingWildcardCheck),
         new QueryRule(
+            "insensitive-match", "postgres", Warning, Sql,
+            "ILIKE compares without case, which a B-tree index cannot do from a pattern that starts with a letter, so PostgreSQL reads every row.",
+            "HasIndex(p => p.Title).HasMethod(\"gin\").HasOperators(\"gin_trgm_ops\")",
+            "https://www.postgresql.org/docs/current/pgtrgm.html#PGTRGM-INDEX",
+            InsensitiveMatchCheck),
+        new QueryRule(
+            "short-pattern", "postgres", Info, Values,
+            "A trigram index looks up runs of three characters: a pattern without one gives it nothing to look up.",
+            "if (text.Length >= 3) query = query.Where(p => p.Title.Contains(text));",
+            "https://www.postgresql.org/docs/current/pgtrgm.html#PGTRGM-INDEX",
+            ShortPatternCheck),
+        new QueryRule(
             "function-on-column", "*", Warning, Sql,
             "An index holds the column's values, not a function of them, so wrapping the column makes the database compute it for every row.",
             ".Where(p => p.CreatedAt >= start && p.CreatedAt < end)",
             "https://www.postgresql.org/docs/current/indexes-expressional.html",
             FunctionOnColumnCheck),
+        new QueryRule(
+            "or-across-columns", "postgres", Info, Sql,
+            "One index serves one side of an OR: the rows of the other side need an index of their own.",
+            "db.Posts.Where(p => p.Title == text).Union(db.Posts.Where(p => p.Body == text))",
+            "https://www.postgresql.org/docs/current/indexes-bitmap-scans.html",
+            OrAcrossColumnsCheck),
+        new QueryRule(
+            "not-equal", "postgres", Info, Sql,
+            "An index finds rows by the values they have: a condition on the values they lack, with nothing else to narrow the read, reads every row.",
+            ".Where(p => p.Status == Status.Published)",
+            "https://www.postgresql.org/docs/current/indexes-types.html#INDEXES-TYPES-BTREE",
+            NotEqualCheck),
+        new QueryRule(
+            "equals-null", "*", Problem, Sql,
+            "Compared with NULL, = and <> give unknown, never true, so no row passes.",
+            ".Where(p => p.PublishedAt == null)",
+            "https://www.postgresql.org/docs/current/functions-comparison.html",
+            EqualsNullCheck),
         new QueryRule(
             "not-in-subquery", "postgres", Warning, Sql,
             "PostgreSQL cannot run NOT IN with a subquery as an anti join, as it does NOT EXISTS: it checks the subquery's rows for every row.",
@@ -79,6 +109,12 @@ internal static class HintRules
             ".Include(u => u.Posts)",
             "https://learn.microsoft.com/ef/core/querying/related-data/eager",
             HugeInListCheck),
+        new QueryRule(
+            "random-order", "*", Warning, Sql,
+            "ORDER BY random() gives every row a random number and sorts them all, however few it returns.",
+            ".Where(p => p.Id >= randomId).OrderBy(p => p.Id).Take(1)",
+            "https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM",
+            RandomOrderCheck),
         new QueryRule(
             "many-rows", "*", Warning, Rows,
             "Every row returned is sent, read and built into an object, whether the page shows it or not.",
@@ -151,24 +187,133 @@ internal static class HintRules
     {
         foreach (var x in Conditions(c))
         {
-            if (x.Operator is not ("LIKE" or "ILIKE"))
+            if (x.Operator != "LIKE")
                 continue;
-            var value = x.Value;
-            bool? leading = value.Kind switch
+            switch (LeadingWildcard(c, x.Value))
             {
-                // EF Core names the pattern of Contains and EndsWith after them, whether values are shown or not.
-                OperandKind.Parameter when value.Text.EndsWith("_contains", StringComparison.Ordinal) || value.Text.EndsWith("_endswith", StringComparison.Ordinal) => true,
-                OperandKind.Parameter when value.Text.EndsWith("_startswith", StringComparison.Ordinal) => false,
-                OperandKind.Parameter or OperandKind.Text => c.Hidden(value) ? null : c.TextOf(value) is ['%' or '_', ..],
-                _ => false,
-            };
-            if (leading == false)
-                continue;
-            var column = x.Column.Name;
-            yield return leading is null
-                ? new Hint($"\"{column}\" {x.Operator} with a hidden pattern: whether it starts with % could not be checked. {ShowValues}", x.Column.Table, column, Unchecked: true)
-                : new Hint($"{x.Operator} with % first on \"{column}\": a B-tree index only finds a fixed start, so every row is read.", x.Column.Table, column, Trigram(c, x));
+                case null:
+                    yield return new Hint($"\"{x.Column.Name}\" LIKE with a hidden pattern: whether it starts with % could not be checked. {ShowValues}", x.Column.Table, x.Column.Name, Unchecked: true);
+                    break;
+                case true when !(c.TextOf(x.Value) is { } pattern && FewTrigrams(pattern)):
+                    yield return new Hint($"LIKE with % first on \"{x.Column.Name}\": a B-tree index only finds a fixed start, so every row is read.", x.Column.Table, x.Column.Name, Trigram(c, x));
+                    break;
+            }
         }
+    }
+
+    private static IEnumerable<Hint> InsensitiveMatchCheck(HintContext c)
+    {
+        foreach (var x in Conditions(c))
+            if (x.Operator == "ILIKE" && !(c.TextOf(x.Value) is { } pattern && FewTrigrams(pattern)))
+                yield return new Hint(
+                    $"ILIKE on \"{x.Column.Name}\", which EF.Functions.ILike sends: a B-tree index serves it only when the pattern starts with a character that has no case, so every row is read.",
+                    x.Column.Table, x.Column.Name, Trigram(c, x));
+    }
+
+    private static IEnumerable<Hint> ShortPatternCheck(HintContext c)
+    {
+        foreach (var x in Conditions(c))
+        {
+            if (x.Operator is not ("LIKE" or "ILIKE") || c.TextOf(x.Value) is not { } pattern || !FewTrigrams(pattern))
+                continue;
+            if (x.Operator == "LIKE" && LeadingWildcard(c, x.Value) != true)
+                continue;
+            yield return new Hint(
+                $"The pattern on \"{x.Column.Name}\" has no run of three characters, so even a trigram index has nothing to look up and reads all of itself.",
+                x.Column.Table, x.Column.Name,
+                new HintFix("min-length", "Search once the text has three characters or more."));
+        }
+    }
+
+    private static IEnumerable<Hint> NotEqualCheck(HintContext c)
+    {
+        foreach (var block in c.Sql.Blocks)
+        {
+            // Another condition that narrows the read leaves the negation to filter what it finds.
+            if (block.Conditions.Any(x => x is { Negated: false, Alternative: false, Wrapper: null }
+                    && x.Operator is "=" or "<" or ">" or "<=" or ">=" or "BETWEEN" or "IN" or "= ANY" or "IS NULL"))
+                continue;
+            foreach (var x in block.Conditions)
+            {
+                var op = x switch
+                {
+                    { Negated: false, Operator: "<>" or "!=" } => x.Operator,
+                    { Negated: true, Operator: "IN" or "= ANY", Value.Kind: not OperandKind.Subquery } => "NOT IN",
+                    _ => null,
+                };
+                if (op is not null)
+                    yield return new Hint(
+                        $"\"{x.Column.Name}\" {op} …: a B-tree index finds rows by the values they have, not by the ones they lack, so this condition does not narrow the read.",
+                        x.Column.Table, x.Column.Name);
+            }
+        }
+    }
+
+    private static IEnumerable<Hint> EqualsNullCheck(HintContext c)
+    {
+        foreach (var x in Conditions(c))
+            if (x is { Operator: "=" or "<>" or "!=", Value.Kind: OperandKind.Null })
+                yield return new Hint(
+                    $"\"{x.Column.Name}\" {x.Operator} NULL is never true: NULL is compared with IS NULL or IS NOT NULL.",
+                    x.Column.Table, x.Column.Name,
+                    new HintFix("is-null", $"Write \"{x.Column.Name}\" {(x.Operator == "=" ^ x.Negated ? "IS NULL" : "IS NOT NULL")}."));
+    }
+
+    private static IEnumerable<Hint> OrAcrossColumnsCheck(HintContext c)
+    {
+        foreach (var block in c.Sql.Blocks)
+        {
+            var columns = block.Conditions.Where(x => x.Alternative).Select(x => x.Column).Distinct().ToList();
+            if (columns.Count < 2)
+                continue;
+            yield return new Hint(
+                $"OR between {string.Join(" and ", columns.Select(column => $"\"{column.Name}\""))}: an index on one column cannot find the rows of the other side.",
+                One(block),
+                Fix: new HintFix("index-each-side", "Give each side its own index, so PostgreSQL can combine them, or run each side as its own query and join them with Union()."));
+        }
+    }
+
+    private static IEnumerable<Hint> RandomOrderCheck(HintContext c)
+    {
+        foreach (var block in c.Sql.Blocks)
+            if (block.Limit is not null && block.OrderBy.Any(key => key.Column is null && key.Expression.Equals("random()", StringComparison.OrdinalIgnoreCase)))
+            {
+                var key = KeyOf(c, block);
+                yield return new Hint(
+                    "ORDER BY random() reads and sorts every row to return a few.",
+                    One(block),
+                    Fix: new HintFix(
+                        "random-key",
+                        "Pick a random key in the app and read from it: rows after a gap in the keys come up more often, which most uses accept.",
+                        key is null ? null : $".Where({key.Value.Letter} => {key.Value.Letter}.{key.Value.Property.Name} >= randomId).OrderBy({key.Value.Letter} => {key.Value.Letter}.{key.Value.Property.Name}).Take(1)"));
+            }
+    }
+
+    // True for EF Core's Contains and EndsWith and for a pattern seen to start with a wildcard; null when it is hidden.
+    private static bool? LeadingWildcard(HintContext c, SqlOperand value) => value.Kind switch
+    {
+        OperandKind.Parameter when value.Text.EndsWith("_contains", StringComparison.Ordinal) || value.Text.EndsWith("_endswith", StringComparison.Ordinal) => true,
+        OperandKind.Parameter when value.Text.EndsWith("_startswith", StringComparison.Ordinal) => false,
+        OperandKind.Parameter or OperandKind.Text => c.Hidden(value) ? null : c.TextOf(value) is ['%' or '_', ..],
+        _ => false,
+    };
+
+    // A trigram index looks up runs of three characters: a shorter run gives it nothing to find.
+    private static bool FewTrigrams(string pattern)
+    {
+        var (longest, run) = (0, 0);
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] is '%' or '_')
+            {
+                run = 0;
+                continue;
+            }
+            if (pattern[i] == '\\' && i + 1 < pattern.Length)
+                i++;
+            longest = Math.Max(longest, ++run);
+        }
+        return longest < 3;
     }
 
     private static IEnumerable<Hint> FunctionOnColumnCheck(HintContext c)
