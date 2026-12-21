@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/EFQueryProfiler.Benchmarks/EFQueryProfiler.Benchmarks.csproj" />
+    <Project Path="benchmarks/EFQueryProfiler.LoadTest/EFQueryProfiler.LoadTest.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/ConsoleReport/ConsoleReport.csproj" />
     <Project Path="samples/ControllersApi/ControllersApi.csproj" />

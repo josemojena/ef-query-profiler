@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  web:
+    name: Panel and Vite plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Panel
+        working-directory: ui
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      # The panel ships inside the assembly: what is committed must be what the source builds.
+      - name: Built panel matches its source
+        run: git diff --exit-code -- src/EFQueryProfiler/Ui
+      - name: Vite plugin
+        working-directory: vite-plugin
+        run: |
+          npm ci
+          npm run check
+          npm test
+
+  dotnet:
+    name: .NET tests, PostgreSQL ${{ matrix.postgres }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["16", "17", "18"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build EFQueryProfiler.slnx -c Release
+      # Testcontainers starts the database from this image on the runner's Docker.
+      - run: dotnet test --project tests/EFQueryProfiler.Tests -c Release --no-build
+        env:
+          EF_QUERY_PROFILER_TEST_POSTGRES: postgres:${{ matrix.postgres }}-alpine
+
+  browser:
+    name: Panel in a browser
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: profiler
+          POSTGRES_PASSWORD: profiler
+          POSTGRES_DB: ef_query_profiler
+        ports: ["5472:5432"]
+        options: >-
+          --health-cmd "pg_isready -U profiler -d ef_query_profiler"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: dotnet build samples/MinimalApi
+      - name: Start samples/MinimalApi
+        run: |
+          dotnet run --project samples/MinimalApi --no-build > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://localhost:5080/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/api.log"; exit 1
+        env:
+          ConnectionStrings__App: Host=localhost;Port=5472;Database=ef_query_profiler;Username=profiler;Password=profiler
+      - name: Browser tests
+        working-directory: tests/Browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - if: failure()
+        run: cat "$RUNNER_TEMP/api.log"
+
+  package:
+    name: Pack and install from scratch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: build/clean-install.sh
+      - run: dotnet pack src/EFQueryProfiler -c Release -o artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: artifacts/*
+
+  performance:
+    name: Load test and benchmarks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: profiler
+          POSTGRES_PASSWORD: profiler
+          POSTGRES_DB: ef_query_profiler
+        ports: ["5472:5432"]
+        options: >-
+          --health-cmd "pg_isready -U profiler -d ef_query_profiler"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      # Fails when a mode costs more over "off" than benchmarks/EFQueryProfiler.LoadTest/budget.json allows.
+      - name: 10,000 requests, off, basic and full
+        run: |
+          dotnet run --project benchmarks/EFQueryProfiler.LoadTest -c Release -- --out "$RUNNER_TEMP/load.md"
+          cat "$RUNNER_TEMP/load.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Capture benchmarks
+        run: dotnet run --project benchmarks/EFQueryProfiler.Benchmarks -c Release -- --filter '*' --job short --artifacts "$RUNNER_TEMP/benchmarks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance
+          path: |
+            ${{ runner.temp }}/load.md
+            ${{ runner.temp }}/benchmarks/results/*

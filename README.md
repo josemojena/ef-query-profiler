@@ -56,6 +56,19 @@ dotnet ef migrations add <Name> --project samples/Shared --startup-project sampl
 
 Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
 
+What CI runs (`.github/workflows/ci.yml`), each step also runnable here:
+
+| Step                         | Locally                                                         |
+| ---------------------------- | --------------------------------------------------------------- |
+| Panel and Vite plugin        | `npm ci && npm run check && npm test` in `ui` and `vite-plugin` |
+| .NET tests, PostgreSQL 16–18 | `EF_QUERY_PROFILER_TEST_POSTGRES=postgres:16-alpine dotnet test --project tests/EFQueryProfiler.Tests` |
+| Panel in a browser           | MinimalApi running, then `npm ci && npx playwright install chromium && npm test` in `tests/Browser` |
+| Pack and install from scratch | `build/clean-install.sh`                                       |
+| Load test, against a budget  | `dotnet run --project benchmarks/EFQueryProfiler.LoadTest -c Release` |
+| Capture benchmarks           | `dotnet run --project benchmarks/EFQueryProfiler.Benchmarks -c Release -- --filter '*'` |
+
+The figures, and the budget the load test enforces, are in [docs/performance.md](docs/performance.md).
+
 ## Layout
 
 | Path                          | What it is                                   |
@@ -68,3 +81,6 @@ Stop PostgreSQL with `docker compose down`; add `-v` to drop its data as well.
 | `ui`                          | The panel and the bar, in TypeScript         |
 | `vite-plugin`                 | Optional Vite plugin that adds the bar while developing |
 | `tests/EFQueryProfiler.Tests` | xUnit v3 tests, on Microsoft.Testing.Platform |
+| `tests/Browser`               | The panel in Chromium, with Playwright       |
+| `benchmarks`                  | BenchmarkDotNet for capture; an HTTP load test |
+| `build/clean-install.sh`      | Packs the library and installs it in a new app |

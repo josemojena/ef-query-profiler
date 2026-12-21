@@ -1,0 +1,4 @@
+{
+  "Basic": { "p50 ms": 0.5, "p95 ms": 1.5, "allocated KB/request": 25, "heap MB": 5 },
+  "Full": { "p50 ms": 1.0, "p95 ms": 3.0, "allocated KB/request": 120, "heap MB": 5 }
+}
