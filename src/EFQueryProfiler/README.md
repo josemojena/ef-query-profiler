@@ -131,6 +131,9 @@ A console app's run says where it went:
 A script or a task that runs long shows in the panel as it grows, once a second. Explain plan
 works only in the panel of the process that ran the query.
 
+Once there is more than requests, the panel's list splits them: **Requests**, **Tasks** (tasks
+and console runs) and **Between requests** (startup and background).
+
 ## Options
 
 ```csharp

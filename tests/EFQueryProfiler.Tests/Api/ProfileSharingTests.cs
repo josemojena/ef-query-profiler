@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Net.Http.Json;
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Api;
 using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
@@ -54,10 +56,15 @@ public sealed class ProfileSharingTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(panel, Upload("{\"schemaVersion\": 1")));
         Assert.Empty(panel.History.Snapshot());
 
-        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(panel, Upload(Json(1, profile))));
+        var asked = profile with { Queries = [profile.Queries[0] with { Database = new DatabaseReference("AppDbContext", "postgres", Measurable: true) }] };
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(panel, Upload(Json(1, asked))));
         var kept = Assert.Single(panel.History.Snapshot());
-        Assert.Equal((profile.Token, ProfileKind.Task, "import-users"), (kept.Token, kept.Kind, kept.Request.Url));
+        Assert.Equal((profile.Token, ProfileKind.Task, "import-users", true), (kept.Token, kept.Kind, kept.Request.Url, kept.Received));
         Assert.Equal(profile.Queries[0].Sql, kept.Queries[0].Sql);
+        // Its connection is the other process's: this panel cannot ask about it.
+        Assert.Null(kept.Queries[0].Database);
+        var tasks = await panel.Client.GetFromJsonAsync<JsonElement>("/_profiler/api/profiles?kind=task", Ct);
+        Assert.True(Assert.Single(tasks.EnumerateArray()).GetProperty("received").GetBoolean());
     }
 
     [Fact]
@@ -75,6 +82,15 @@ public sealed class ProfileSharingTests(PostgresFixture postgres)
         }
 
         Assert.Equal([ProfileOutcome.Running, ProfileOutcome.Running, ProfileOutcome.Running, ProfileOutcome.Completed], kept);
+    }
+
+    [Fact]
+    public void The_session_analysis_leaves_out_what_another_process_ran()
+    {
+        var profile = Sent(queries: 1);
+
+        Assert.Single(SessionAnalyzer.Shapes([profile]));
+        Assert.Empty(SessionAnalyzer.Shapes([profile with { Received = true }]));
     }
 
     [Fact]

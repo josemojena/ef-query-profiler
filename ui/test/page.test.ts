@@ -27,6 +27,7 @@ const page = (patch: Partial<PageState>): string =>
     session: emptySession(),
     list: list as ProfileListItem[],
     filter: "",
+    group: "all",
     view: "requests",
     tab: "queries",
     theme: "dark",
@@ -47,6 +48,26 @@ describe("the panel, fed by the .NET API", () => {
   it("lists the requests", () => {
     const html = text(page({}));
     for (const url of ["/health", "/lab/fixed", "/lab/nplus1"]) assert.match(html, new RegExp(url));
+  });
+
+  it("separates requests, tasks and the work between requests once there is more than requests", () => {
+    assert.doesNotMatch(page({}), /data-action="group"/);
+    const first = (list as ProfileListItem[])[0]!;
+    const work: ProfileListItem[] = [
+      { ...first, token: "aaaaaa", kind: "task", request: { method: "", url: "import-users" }, received: true, outcome: "running" },
+      { ...first, token: "bbbbbb", kind: "startup", request: { method: "", url: "MinimalApi" } },
+      { ...first, token: "cccccc", kind: "script", request: { method: "", url: "ConsoleReport" }, received: true },
+      ...(list as ProfileListItem[]),
+    ];
+
+    const all = text(page({ list: work }));
+    assert.match(all, /All \( 6 \)/);
+    assert.match(all, /Requests \( 3 \) Tasks \( 2 \) Between requests \( 1 \)/);
+    // A console app's whole run is work it was told to do, as a task is.
+    const tasks = text(page({ list: work, group: "tasks" }));
+    assert.match(tasks, /import-users sent · running · /);
+    assert.match(tasks, /ConsoleReport sent · /);
+    assert.doesNotMatch(tasks, /MinimalApi|\/lab\/fixed/);
   });
 
   it("shows an N+1 as one grouped row and explains it", () => {

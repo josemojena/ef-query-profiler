@@ -34,6 +34,7 @@ export class ProfilerPage extends HTMLElement {
     session: emptySession(),
     list: [],
     filter: "",
+    group: "all",
     view: "requests",
     tab: "queries",
     theme: "dark",
@@ -176,6 +177,9 @@ export class ProfilerPage extends HTMLElement {
       }
       case "tab":
         state.tab = target.dataset.tab as DetailTab;
+        break;
+      case "group":
+        state.group = target.dataset.group as PageState["group"];
         break;
       case "clear":
         void clearAll(state.base).then((cleared) => cleared && this.#emptied());

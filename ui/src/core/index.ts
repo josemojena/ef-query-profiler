@@ -62,7 +62,7 @@ export interface DatabaseReference {
   measurable?: boolean;
 }
 
-export type Outcome = "completed" | "failed" | "cancelled";
+export type Outcome = "completed" | "failed" | "cancelled" | "running";
 
 export interface QueryRecord {
   id: string;
@@ -116,6 +116,8 @@ export interface Profile {
   queries: QueryRecord[];
   warnings: Warning[];
   summary: ProfileSummary;
+  /** Sent by another process: this panel cannot ask the database about its queries. */
+  received?: true;
 }
 
 export type ProfileListItem = Omit<Profile, "operations" | "queries" | "warnings"> & {

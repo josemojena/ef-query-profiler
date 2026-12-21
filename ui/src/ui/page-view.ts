@@ -2,13 +2,15 @@ import type { Profile, ProfileListItem, StatementStat, Stats } from "../core/ind
 import { LOGO } from "./brand.js";
 import { count, countedKinds } from "./count.js";
 import { detail, tabLabel, type Detail, type DetailTab } from "./detail.js";
-import { escape, fromRequest, kindPill, ms, statusText, statusTone } from "./format.js";
+import { escape, fromRequest, groupOf, kindPill, ms, statusText, statusTone, type Group } from "./format.js";
 import { sessionSection, type SessionView } from "./session.js";
 import { themeSwitch, type Theme } from "./theme.js";
 
 export interface PageState extends Detail {
   list: ProfileListItem[];
   filter: string;
+  /** Which profiles the list shows; all of them until the app has more than requests. */
+  group: Group | "all";
   view: "requests" | "stats";
   profile?: Profile;
   tab: DetailTab;
@@ -64,23 +66,46 @@ export function tree(
     .filter(([root, calls]) => matches(root) || calls.some(matches));
 }
 
+const GROUPS: [Group | "all", string][] = [
+  ["all", "All"],
+  ["requests", "Requests"],
+  ["tasks", "Tasks"],
+  ["between", "Between requests"],
+];
+
+/** The groups to choose from, once the app did more than serve requests. */
+function groupChips(state: PageState): string {
+  const counts = new Map<Group | "all", number>([["all", state.list.length]]);
+  for (const item of state.list) counts.set(groupOf(item.kind), (counts.get(groupOf(item.kind)) ?? 0) + 1);
+  if (counts.size <= 2 && state.group === "all") return "";
+  return `<div class="groups">${GROUPS.filter(([group]) => group === "all" || counts.has(group) || state.group === group)
+    .map(
+      ([group, label]) =>
+        `<button type="button" class="chip${state.group === group ? " on" : ""}" data-action="group" data-group="${group}">${label} <span class="paren">(</span>${counts.get(group) ?? 0}<span class="paren">)</span></button>`,
+    )
+    .join("")}</div>`;
+}
+
 export function renderList(state: PageState): string {
-  const groups = tree(state.list, state.filter);
-  if (!groups.length) return `<div class="empty">Nothing matches.</div>`;
+  const shown = state.group === "all" ? state.list : state.list.filter((item) => groupOf(item.kind) === state.group);
+  const groups = tree(shown, state.filter);
+  const chips = groupChips(state);
+  if (!groups.length) return `${chips}<div class="empty">Nothing matches.</div>`;
   const item = (entry: ProfileListItem, child: boolean) => {
     const on = entry.token === state.profile?.token && state.view === "requests";
     return `<a href="${escape(`${state.base}/${entry.token}`)}" data-action="go" class="item${child ? " child" : ""}${on ? " on" : ""}">
       ${child ? `<i class="node"></i>` : ""}${kindPill(entry)} <span class="mono">${escape(entry.request.url)}</span>
-      <div class="sub">${fromRequest(entry) ? `${entry.kind} · ` : ""}${count(entry.summary.queryCount, "query", "queries")} · ${ms(entry.summary.dbTimeMs)}${entry.warningCount ? ` · <i class="dot"></i>${count(entry.warningCount, "warning")}` : ""}</div>
+      <div class="sub">${fromRequest(entry) ? `${entry.kind} · ` : ""}${entry.received ? "sent · " : ""}${entry.outcome === "running" ? "running · " : ""}${count(entry.summary.queryCount, "query", "queries")} · ${ms(entry.summary.dbTimeMs)}${entry.warningCount ? ` · <i class="dot"></i>${count(entry.warningCount, "warning")}` : ""}</div>
     </a>`;
   };
   const calls = (entries: ProfileListItem[]) =>
     entries.length
       ? `<ul class="calls-tree">${entries.map((call) => `<li>${item(call, true)}</li>`).join("")}</ul>`
       : "";
-  return groups
-    .map(([root, entries]) => `<div class="group">${item(root, false)}${calls(entries)}</div>`)
-    .join("");
+  return (
+    chips +
+    groups.map(([root, entries]) => `<div class="group">${item(root, false)}${calls(entries)}</div>`).join("")
+  );
 }
 
 function profileView(state: PageState, profile: Profile): string {
@@ -100,7 +125,11 @@ function profileView(state: PageState, profile: Profile): string {
   const title = fromRequest(profile)
     ? `${escape(profile.request.method)} ${escape(profile.request.url)}${status ? ` · <span class="status tone-${statusTone(profile.response?.status)}">${status}</span>` : ""}`
     : `${profile.kind} ${escape(profile.request.url)}`;
-  const how = fromRequest(profile) ? profile.kind : "outside any request";
+  const how = profile.received
+    ? `sent by another process${profile.outcome === "running" ? ", still running" : ""}: Explain plan works in its own panel`
+    : fromRequest(profile)
+      ? profile.kind
+      : "outside any request";
   return `<header class="head">
       <div>
         <h1>${title} · ${ms(profile.durationMs)}</h1>

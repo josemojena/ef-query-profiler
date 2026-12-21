@@ -22,6 +22,8 @@ internal sealed record Profile
     public required ImmutableArray<QueryRecord> Queries { get; init; }
     public ImmutableArray<Warning> Warnings { get; init; } = [];
     public required ProfileSummary Summary { get; init; }
+    /// <summary>Sent by another process: this one cannot ask the database about its queries.</summary>
+    public bool? Received { get; init; }
 }
 
 internal sealed record RequestInfo(string Method, string Url, string? Route, string? Handler);

@@ -15,11 +15,12 @@ internal sealed record ProfileListItem(
     double DurationMs,
     FrameworkInfo Framework,
     ProfileSummary Summary,
-    int WarningCount)
+    int WarningCount,
+    bool? Received)
 {
     public static ProfileListItem From(Profile p) => new(
         p.SchemaVersion, p.Token, p.ParentToken, p.Kind, p.Request, p.Response, p.Outcome,
-        p.StartedAt, p.DurationMs, p.Framework, p.Summary, p.Warnings.Length);
+        p.StartedAt, p.DurationMs, p.Framework, p.Summary, p.Warnings.Length, p.Received);
 }
 
 internal sealed record StatementStat(string Fingerprint, string Sql, int Count, double TotalMs, double MaxMs, string Token);

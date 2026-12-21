@@ -145,7 +145,7 @@ public sealed class WorkProfileTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Two_tasks_and_a_request_at_once_keep_three_profiles_of_their_own()
+    public async Task Two_workers_and_a_request_at_once_keep_three_profiles_of_their_own()
     {
         var time = new FakeTimeProvider();
         var arrived = 0;
@@ -154,10 +154,13 @@ public sealed class WorkProfileTests(PostgresFixture postgres)
         {
             if (Interlocked.Increment(ref arrived) == 3)
                 all.SetResult();
-            await all.Task.WaitAsync(Ct);
+            await all.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         }
 
-        await using var app = Build(time);
+        // AddHostedService() would keep only the first: it adds one service per implementation type.
+        await using var app = Build(time, services: services => services
+            .AddSingleton<IHostedService>(provider => new CountingWorker(provider, "import-users", 1, MeetAsync))
+            .AddSingleton<IHostedService>(provider => new CountingWorker(provider, "send-digest", 2, MeetAsync)));
         app.MapGet("/users", async (AppDbContext db, CancellationToken ct) =>
         {
             await MeetAsync();
@@ -165,30 +168,15 @@ public sealed class WorkProfileTests(PostgresFixture postgres)
                 await db.Users.CountAsync(ct);
         });
         await app.StartAsync(Ct);
-        var contexts = new AppDbContext[2];
 
-        await Task.WhenAll(
-            app.Services.ProfileTaskAsync("import-users", async (scope, ct) =>
-            {
-                await MeetAsync();
-                contexts[0] = scope.GetRequiredService<AppDbContext>();
-                await contexts[0].Users.CountAsync(ct);
-            }, Ct),
-            app.Services.ProfileTaskAsync("send-digest", async (scope, ct) =>
-            {
-                await MeetAsync();
-                contexts[1] = scope.GetRequiredService<AppDbContext>();
-                for (var i = 0; i < 2; i++)
-                    await contexts[1].Users.CountAsync(ct);
-            }, Ct),
-            app.GetTestClient().GetStringAsync("/users", Ct));
+        await app.GetTestClient().GetStringAsync("/users", Ct);
+        await WaitForAsync(() => History(app).Snapshot().Count(p => p.Kind == ProfileKind.Task) == 2);
         time.Advance(Quiet);
 
         var kept = History(app).Snapshot().OrderBy(p => p.Queries.Length).ToList();
         Assert.Equal(
             [(ProfileKind.Task, "import-users", 1), (ProfileKind.Task, "send-digest", 2), (ProfileKind.Api, "/users", 3)],
             kept.Select(p => (p.Kind, p.Request.Url, p.Queries.Length)));
-        Assert.NotSame(contexts[0], contexts[1]);
     }
 
     [Fact]
@@ -316,6 +304,26 @@ public sealed class WorkProfileTests(PostgresFixture postgres)
     }
 
     private static ProfileHistory History(WebApplication app) => app.Services.GetRequiredService<ProfileHistory>();
+
+    private static async Task WaitForAsync(Func<bool> done)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!done())
+            await Task.Delay(10, timeout.Token);
+    }
+
+    /// <summary>A hosted service that runs one task, as a queue worker runs a job.</summary>
+    private sealed class CountingWorker(IServiceProvider services, string name, int queries, Func<Task> meet) : BackgroundService
+    {
+        protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+            services.ProfileTaskAsync(name, async (scope, ct) =>
+            {
+                await meet();
+                var db = scope.GetRequiredService<AppDbContext>();
+                for (var i = 0; i < queries; i++)
+                    await db.Users.CountAsync(ct);
+            }, stoppingToken);
+    }
 
     private static async Task CountUsersAsync(IServiceProvider services, int times)
     {

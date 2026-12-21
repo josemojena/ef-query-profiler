@@ -64,6 +64,16 @@ const WORK_KINDS = new Set<ProfileKind>(["script", "startup", "task", "backgroun
 /** Whether a request started the profile, rather than a script, a task or a server's own work. */
 export const fromRequest = (item: { kind: ProfileKind }) => !WORK_KINDS.has(item.kind);
 
+/** Where the panel lists a profile: what people asked for, the work the app was told to do, or what it did on its own. */
+export type Group = "requests" | "tasks" | "between";
+
+export const groupOf = (kind: ProfileKind): Group =>
+  kind === "task" || kind === "script"
+    ? "tasks"
+    : kind === "startup" || kind === "background"
+      ? "between"
+      : "requests";
+
 /**
  * A request's status; while it runs, "…". A finished one may have none: it failed before answering,
  * or it is a page the server did not render, which only the browser saw.

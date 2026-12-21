@@ -107,6 +107,7 @@ internal sealed class SessionAnalyzer(QueryExplainer explainer)
     internal static List<(SessionShape Shape, QueryRecord Sample)> Shapes(IReadOnlyList<Profile> profiles) =>
         [
             .. profiles
+                .Where(p => p.Received != true)
                 .SelectMany(p => p.Queries.Select(q => (Profile: p, Query: q)))
                 .Where(r => ExplainStatement.IsStatement(r.Query.Sql))
                 .GroupBy(r => (r.Query.Database?.Provider, r.Query.Fingerprint))

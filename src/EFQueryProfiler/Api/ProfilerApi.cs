@@ -18,6 +18,10 @@ internal static class ProfilerApi
     private const int DefaultLimit = 50;
     private const int MaxLimit = 100;
 
+    // The names the JSON gives each kind, as "background".
+    private static readonly Dictionary<string, ProfileKind> Kinds =
+        Enum.GetValues<ProfileKind>().ToDictionary(kind => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()));
+
     private static readonly string? Version =
         typeof(ProfilerApi).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
@@ -52,14 +56,13 @@ internal static class ProfilerApi
     {
         if (limit is < 1 or > MaxLimit)
             return BadRequest($"limit must be between 1 and {MaxLimit}");
-        if (kind is not (null or "document" or "api"))
-            return BadRequest("kind must be document or api");
-        ProfileKind? kindFilter = kind switch
+        ProfileKind? kindFilter = null;
+        if (kind is not null)
         {
-            "document" => ProfileKind.Document,
-            "api" => ProfileKind.Api,
-            _ => null,
-        };
+            if (!Kinds.TryGetValue(kind, out var named))
+                return BadRequest($"kind must be one of {string.Join(", ", Kinds.Keys)}");
+            kindFilter = named;
+        }
 
         var items = history.Snapshot()
             .Where(p => (url is null || p.Request.Url == url)

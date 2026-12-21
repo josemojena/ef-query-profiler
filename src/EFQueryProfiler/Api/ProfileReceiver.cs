@@ -50,8 +50,14 @@ internal static class ProfileReceiver
         if (Invalid(upload, limits) is { } reason)
             return Error(StatusCodes.Status400BadRequest, "bad_request", reason);
 
-        if (history.Receive(upload.Profile, upload.Revision) && upload.Profile.Outcome != ProfileOutcome.Running)
-            terminal.Write(upload.Profile);
+        // Its queries ran on a connection of the other process, which this one cannot ask.
+        var profile = upload.Profile with
+        {
+            Received = true,
+            Queries = [.. upload.Profile.Queries.Select(query => query with { Database = null })],
+        };
+        if (history.Receive(profile, upload.Revision) && profile.Outcome != ProfileOutcome.Running)
+            terminal.Write(profile);
         return TypedResults.NoContent();
     }
 

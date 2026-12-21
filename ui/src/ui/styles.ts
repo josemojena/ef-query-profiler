@@ -257,6 +257,7 @@ export const pageStyles = `${styles}
 .switch a:hover { text-decoration: none; color: var(--ink); }
 .switch a.on { background: var(--bg); color: var(--ink); font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
 .switch .clear { margin-left: auto; }
+.groups { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .filter { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .list { display: flex; flex-direction: column; gap: 6px; }
 .item { display: block; color: var(--ink); }
