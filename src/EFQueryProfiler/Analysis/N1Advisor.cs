@@ -666,11 +666,11 @@ internal static class N1Advisor
 
     private static string Label(OperationRecord op) => op.Model is null ? op.Action : $"{op.Model}.{op.Action}";
 
-    private static string SetName(Type? context, IEntityType entity) =>
+    internal static string SetName(Type? context, IEntityType entity) =>
         context?.GetProperties().FirstOrDefault(p => p.PropertyType == typeof(DbSet<>).MakeGenericType(entity.ClrType))?.Name
         ?? $"Set<{entity.ClrType.Name}>()";
 
-    private static string Letter(IEntityType entity, string? avoid = null)
+    internal static string Letter(IEntityType entity, string? avoid = null)
     {
         var letter = char.ToLowerInvariant(entity.ClrType.Name[0]).ToString();
         return letter == avoid ? letter + "2" : letter;
@@ -680,30 +680,5 @@ internal static class N1Advisor
     {
         var bare = name.StartsWith("Set<", StringComparison.Ordinal) ? name[4..^3] + "s" : name;
         return char.ToLowerInvariant(bare[0]) + bare[1..];
-    }
-
-    /// <summary>An entity type and the table it is mapped to, to go from SQL names to the model's.</summary>
-    private sealed class Mapped(IEntityType entity, ITableMapping mapping)
-    {
-        public IEntityType Entity { get; } = entity;
-        public string Table => mapping.Table.Name;
-        public HashSet<string> AllColumns { get; } = [.. mapping.ColumnMappings.Select(m => m.Column.Name)];
-
-        public IProperty? Property(string column) =>
-            mapping.ColumnMappings.FirstOrDefault(m => m.Column.Name == column)?.Property;
-
-        public static Mapped? Find(IModel model, string table) =>
-            model.GetRelationalModel().Tables.FirstOrDefault(t => t.Name == table)?.EntityTypeMappings
-                .Where(m => m.TypeBase is IEntityType { BaseType: null })
-                .Select(m => new Mapped((IEntityType)m.TypeBase, m))
-                .FirstOrDefault();
-
-        public static Mapped? Of(IEntityType entity) =>
-            entity.GetTableMappings().FirstOrDefault() is { } mapping ? new Mapped(entity, mapping) : null;
-
-        public static SqlStatement? Statement(Profile profile, OperationRecord op) =>
-            op.QueryIds is [var first, ..] && profile.Queries.FirstOrDefault(q => q.Id == first) is { } query
-                ? SqlStatement.Parse(query.Sql)
-                : null;
     }
 }

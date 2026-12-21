@@ -19,6 +19,8 @@ export interface Finding {
     fix?: Fix;
     /** The engine's manual on it. */
     docs?: string;
+    /** The rule could not tell, because a value it needed was hidden: the message says what would show it. */
+    unchecked?: boolean;
 }
 export interface Analysis {
     engine: Engine;

@@ -16,6 +16,8 @@ export interface Fix {
         columns: string[];
     };
     prisma?: string;
+    /** The EF Core code that makes the change. */
+    code?: string;
     sql?: string;
 }
 /** The fix a rule names, written for this subject and engine. */

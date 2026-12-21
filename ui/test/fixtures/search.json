@@ -1,0 +1,69 @@
+{
+    "schemaVersion": 1,
+    "token": "a71852",
+    "kind": "api",
+    "request": {
+        "method": "GET",
+        "url": "/lab/search",
+        "route": "/lab/search"
+    },
+    "response": {
+        "status": 200
+    },
+    "outcome": "completed",
+    "startedAt": 1797869464102,
+    "durationMs": 48.27,
+    "framework": {
+        "name": "aspnetcore",
+        "version": "10.0.12"
+    },
+    "operations": [
+        {
+            "id": "op_1",
+            "model": "Users",
+            "action": "ToListAsync",
+            "startMs": 31.88,
+            "durationMs": 13.8,
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserSearch.cs",
+                    "line": 12,
+                    "column": 9,
+                    "fn": "UserSearch.PageAsync"
+                }
+            ],
+            "queryIds": [
+                "q_1"
+            ]
+        }
+    ],
+    "queries": [
+        {
+            "id": "q_1",
+            "opId": "op_1",
+            "sql": "SELECT u.\"Id\", u.\"Name\"\nFROM \"Users\" AS u\nWHERE u.\"Name\" LIKE @text_contains\nORDER BY u.\"Name\"\nLIMIT @p2 OFFSET @p",
+            "params": [],
+            "fingerprint": "3a48484c5da1",
+            "startMs": 31.88,
+            "durationMs": 12.6,
+            "readMs": 1.2,
+            "rows": 6,
+            "outcome": "completed",
+            "origin": [
+                {
+                    "file": "samples/Shared/Lab/UserSearch.cs",
+                    "line": 12,
+                    "column": 9,
+                    "fn": "UserSearch.PageAsync"
+                }
+            ]
+        }
+    ],
+    "warnings": [],
+    "summary": {
+        "queryCount": 1,
+        "dbTimeMs": 12.6,
+        "operationCount": 1,
+        "errorCount": 0
+    }
+}

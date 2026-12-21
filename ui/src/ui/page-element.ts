@@ -24,6 +24,7 @@ const newest = (list: ProfileListItem[]) => {
 export class ProfilerPage extends HTMLElement {
   #root = this.attachShadow({ mode: "open" });
   #stopFollowing?: () => void;
+  #findings = false;
   #state: PageState = {
     base: "/_profiler",
     root: "",
@@ -58,11 +59,12 @@ export class ProfilerPage extends HTMLElement {
   async #load() {
     const { base } = this.#state;
     const [meta, list] = await Promise.all([
-      getJson<{ root?: string; analysis?: boolean }>(`${base}/api/meta`),
+      getJson<{ root?: string; analysis?: boolean; findings?: boolean }>(`${base}/api/meta`),
       getJson<ProfileListItem[]>(`${base}/api/profiles?limit=${LIMIT}`),
     ]);
     this.#state.root = meta?.root ?? "";
     this.#state.analyzes = meta?.analysis === true;
+    this.#findings = this.#state.analyzes || meta?.findings === true;
     this.#state.list = list ?? [];
     this.#stopFollowing = followProfiles(`${base}/api/stream`, {
       onProfile: (item) => this.#addToList([item]),
@@ -111,7 +113,7 @@ export class ProfilerPage extends HTMLElement {
       state.expanded = new Set();
       const analysis = emptyAnalysis();
       state.analysis = analysis;
-      if (state.profile && state.analyzes)
+      if (state.profile && this.#findings)
         void loadFindings(state.base, state.profile.token).then((findings) => {
           analysis.findings = findings;
           this.#render();

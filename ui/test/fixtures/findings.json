@@ -1,0 +1,41 @@
+{
+    "q_1": [
+        {
+            "rule": "deep-offset",
+            "severity": "warning",
+            "about": "query",
+            "message": "Skips rows by OFFSET, and how many is hidden, so a deep page could not be checked: EnableSensitiveDataLogging() shows it.",
+            "table": "Users",
+            "docs": "https://learn.microsoft.com/ef/core/querying/pagination#keyset-pagination",
+            "unchecked": true
+        },
+        {
+            "rule": "unstable-order",
+            "severity": "warning",
+            "about": "query",
+            "message": "Pages through \"Users\" ordered by \"Name\", which several rows can share: rows with the same values can land on either page, so pages can repeat or miss rows.",
+            "table": "Users",
+            "fix": {
+                "kind": "tiebreak",
+                "text": "Add a unique column, such as the key, last in the order.",
+                "code": ".ThenBy(u => u.Id)"
+            },
+            "docs": "https://learn.microsoft.com/ef/core/querying/pagination"
+        },
+        {
+            "rule": "leading-wildcard",
+            "severity": "warning",
+            "about": "query",
+            "message": "LIKE with % first on \"Name\": a B-tree index only finds a fixed start, so every row is read.",
+            "table": "Users",
+            "column": "Name",
+            "fix": {
+                "kind": "trigram",
+                "text": "A trigram index finds text anywhere in the column: create it with the pg_trgm extension.",
+                "code": "modelBuilder.HasPostgresExtension(\"pg_trgm\");\nmodelBuilder.Entity<User>()\n    .HasIndex(u => u.Name, \"IX_Users_Name_trgm\")\n    .HasMethod(\"gin\")\n    .HasOperators(\"gin_trgm_ops\");",
+                "sql": "CREATE EXTENSION IF NOT EXISTS pg_trgm;\nCREATE INDEX \"IX_Users_Name_trgm\" ON \"Users\" USING gin (\"Name\" gin_trgm_ops);"
+            },
+            "docs": "https://www.postgresql.org/docs/current/pgtrgm.html#PGTRGM-INDEX"
+        }
+    ]
+}

@@ -169,7 +169,8 @@ td.rows { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .step .notes { display: block; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
 .step .notes:first-child { margin-top: 0; }
 .step .rows { color: var(--ink-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.find { display: grid; grid-template-columns: 76px 1fr auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.find { display: grid; grid-template-columns: 88px 1fr auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.find .badge { margin-left: 0; white-space: nowrap; }
 .find:last-child { border-bottom: 0; }
 .find .what { display: grid; gap: 5px; }
 .find .fix { color: var(--ink-2); font-size: 12.5px; }

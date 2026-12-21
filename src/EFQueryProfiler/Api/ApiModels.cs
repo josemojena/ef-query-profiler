@@ -37,7 +37,8 @@ internal sealed record ProfilerStats(
     ImmutableArray<RouteStat> Routes);
 
 /// <param name="Root">Where origins' paths start, so the panel can open them in an editor. Only local pages see it.</param>
-internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold, string Root);
+/// <param name="Findings">The panel can ask for each profile's findings: the hints read from the SQL alone.</param>
+internal sealed record ProfilerMeta(int SchemaVersion, string? Version, string BasePath, double SlowQueryMs, int NPlusOneThreshold, string Root, bool Findings);
 
 internal sealed record ApiError(string Error);
 

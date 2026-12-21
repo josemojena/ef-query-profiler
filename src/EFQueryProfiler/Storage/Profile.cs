@@ -70,9 +70,14 @@ internal sealed record QueryRecord
     public ImmutableArray<OriginFrame>? Origin { get; init; }
     [JsonIgnore] public string? DuplicateKey { get; init; }
     [JsonIgnore] public ImmutableArray<string> ParamNames { get; init; } = [];
+    /// <summary>Whether the SQL keeps its text literals and the parameters their values.</summary>
+    [JsonIgnore] public bool ValuesShown { get; init; }
     /// <summary>The DbContext that ran it, whose model names the tables and relations behind the SQL.</summary>
     [JsonIgnore] public Type? Context { get; init; }
     [JsonIgnore] public IModel? Model { get; init; }
+    /// <summary>The EF Core provider's name, as Npgsql.EntityFrameworkCore.PostgreSQL.</summary>
+    [JsonIgnore] public string? Provider { get; init; }
+    [JsonIgnore] public ImmutableDictionary<string, int> ListSizes { get; init; } = ImmutableDictionary<string, int>.Empty;
     [JsonIgnore] public DbCommandMethod Method { get; init; }
     [JsonIgnore] public CommandSource Source { get; init; }
 }

@@ -73,7 +73,8 @@ const measurable = (query: QueryRecord) =>
 
 /** The first thing a closed row's SQL shows, under it, when it shows something. */
 export function clue(view: AnalysisView, query: QueryRecord): string {
-  const [first, ...rest] = [...(view.findings[query.id] ?? [])].sort(
+  // A rule that could not check has nothing to show on a closed row: the open one says why.
+  const [first, ...rest] = (view.findings[query.id] ?? []).filter((finding) => !finding.unchecked).sort(
     (a, b) => SEVERITY[a.severity] - SEVERITY[b.severity],
   );
   if (!first) return "";
@@ -172,8 +173,14 @@ const codeHtml = (text: string) =>
 
 function pane(view: AnalysisView, query: QueryRecord, times: number): string {
   const active = view.tabs[query.id];
-  if (!explainable(query))
-    return `<div class="said">${query.database ? "The database has no plan for this statement." : "The connection that ran this query is not one the profiler can ask."}</div>`;
+  if (!explainable(query)) {
+    const said = `<div class="said">${query.database ? "The database has no plan for this statement." : "The connection that ran this query is not one the profiler can ask."}</div>`;
+    const found = view.findings[query.id];
+    // What the SQL alone shows needs no plan: the findings come first, the missing plan after.
+    return found?.length
+      ? findingsSection(view, query, { engine: "postgres", version: "", tables: [], findings: found }, "explain") + said
+      : said;
+  }
   if (!active)
     return `<div class="said">Explain plan asks the database for its estimate, without running the query. Measure it runs a read in a transaction that is rolled back.</div>`;
   const state = (active === "explain" ? view.estimates : view.measures)[query.id];
@@ -283,9 +290,12 @@ function findingHtml(
   key: string,
 ): string {
   const docs = finding.docs
-    ? `<a class="docs" href="${escape(finding.docs)}" target="_blank" rel="noopener">${ENGINES[analysis.engine]} manual</a>`
+    ? `<a class="docs" href="${escape(finding.docs)}" target="_blank" rel="noopener">${finding.docs.startsWith("https://learn.microsoft.com/") ? "EF Core docs" : `${ENGINES[analysis.engine]} manual`}</a>`
     : "<span></span>";
-  return `<div class="find"><span><span class="badge ${finding.severity}">${finding.severity}</span></span><div class="what"><span class="msg">${escape(finding.message)}</span>${fixHtml(view, query, analysis, finding, key)}</div>${docs}</div>`;
+  const badge = finding.unchecked
+    ? `<span class="badge plain">not checked</span>`
+    : `<span class="badge ${finding.severity}">${finding.severity}</span>`;
+  return `<div class="find"><span>${badge}</span><div class="what"><span class="msg">${escape(finding.message)}</span>${fixHtml(view, query, analysis, finding, key)}</div>${docs}</div>`;
 }
 
 function fixHtml(
@@ -298,10 +308,11 @@ function fixHtml(
   const fix = finding.fix;
   if (!fix) return "";
   const sqlKey = `sql:${query.id}:${key}`;
-  const shown = fix.prisma ?? fix.sql;
+  const code = fix.code ?? fix.prisma;
+  const shown = code ?? fix.sql;
   const links = [
     shown ? copyButton(shown) : "",
-    fix.prisma && fix.sql
+    code && fix.sql
       ? `<button class="link" data-action="section" data-key="${escape(sqlKey)}">${view.open.has(sqlKey) ? "Hide SQL" : "Show SQL"}</button>`
       : "",
   ];
@@ -314,7 +325,7 @@ function fixHtml(
       ? `<div class="line">${trial.link}</div>`
       : "";
   const sql =
-    fix.prisma && fix.sql && view.open.has(sqlKey)
+    code && fix.sql && view.open.has(sqlKey)
       ? `<div class="line"><span class="mono">${escape(fix.sql)}</span>${copyButton(fix.sql)}</div>`
       : "";
   return `<span class="fix">${escape(fix.text)}</span>${line}${sql}${trial.result}`;

@@ -114,6 +114,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
                 Operation = OperationOf(text, source, connectionId, site, scope),
                 Context = context?.GetType(),
                 Model = context?.Model,
+                Provider = context?.Database.ProviderName,
             });
         }
     }

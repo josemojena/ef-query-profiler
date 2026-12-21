@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Text.Json;
 using EFQueryProfiler.Analysis;
@@ -28,6 +29,7 @@ internal static class ProfilerApi
         api.MapGet("/profiles", ListProfiles);
         api.MapGet("/profiles/{token}", GetProfile);
         api.MapGet("/profiles/{token}/fixes", GetFixes);
+        api.MapGet("/profiles/{token}/findings", GetFindings);
         api.MapDelete("/profiles", ClearProfiles);
         api.MapPost("/pages", OpenPageAsync);
         api.MapGet("/stream", Stream);
@@ -35,7 +37,7 @@ internal static class ProfilerApi
             TypedResults.Json(ProfilerStatsBuilder.Build(history.Snapshot()), ProfileJson.Default.ProfilerStats));
         api.MapGet("/meta", (IOptions<QueryProfilerOptions> options, SourceOrigin origins) =>
             TypedResults.Json(
-                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold, origins.Root),
+                new ProfilerMeta(1, Version, options.Value.BasePath, options.Value.SlowQueryMs, options.Value.NPlusOneThreshold, origins.Root, Findings: true),
                 ProfileJson.Default.ProfilerMeta));
     }
 
@@ -78,6 +80,11 @@ internal static class ProfilerApi
     private static Results<JsonHttpResult<Dictionary<string, N1Fix>>, JsonHttpResult<ApiError>> GetFixes(string token, ProfileHistory history, SourceOrigin origins) =>
         history.Find(token) is { } profile
             ? TypedResults.Json(N1Advisor.Fixes(profile, origins.Root), ProfileJson.Default.DictionaryStringN1Fix)
+            : TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
+
+    private static Results<JsonHttpResult<Dictionary<string, ImmutableArray<Finding>>>, JsonHttpResult<ApiError>> GetFindings(string token, ProfileHistory history) =>
+        history.Find(token) is { } profile
+            ? TypedResults.Json(HintAnalyzer.Findings(profile), ProfileJson.Default.DictionaryStringImmutableArrayFinding)
             : TypedResults.Json(new ApiError("not_found"), ProfileJson.Default.ApiError, statusCode: StatusCodes.Status404NotFound);
 
     private static Results<ServerSentEventsResult<string>, StatusCodeHttpResult> Stream(

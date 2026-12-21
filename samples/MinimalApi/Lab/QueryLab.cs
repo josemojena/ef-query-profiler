@@ -16,6 +16,8 @@ public static class QueryLab
             lab.MapGet("/split", (AppDbContext db, CancellationToken ct) => UserPostsQueries.SplitQueryAsync(db, ct));
             lab.MapGet("/contains", (AppDbContext db, CancellationToken ct) => UserPostsQueries.ContainsAsync(db, ct));
             lab.MapGet("/saves", (AppDbContext db, CancellationToken ct) => UserWrites.RenameEachAsync(db, ct));
+            lab.MapGet("/search", (AppDbContext db, string? text, int? page, CancellationToken ct) =>
+                UserSearch.PageAsync(db, text ?? "a", page ?? 0, ct));
             return lab;
         }
     }

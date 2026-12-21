@@ -11,6 +11,9 @@ import list from "./fixtures/list.json" with { type: "json" };
 import nplus1 from "./fixtures/nplus1.json" with { type: "json" };
 import stats from "./fixtures/stats.json" with { type: "json" };
 import fixes from "./fixtures/fixes.json" with { type: "json" };
+import search from "./fixtures/search.json" with { type: "json" };
+import findings from "./fixtures/findings.json" with { type: "json" };
+import type { Finding } from "../src/analysis/analyze.js";
 import type { N1Fix } from "../src/analysis/n1.js";
 
 // The fixtures are what the .NET API served for the MinimalApi sample: scripts/fixtures.sh.
@@ -32,7 +35,13 @@ const page = (patch: Partial<PageState>): string =>
   });
 
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replaceAll("&quot;", "\"").replaceAll("&amp;", "&").replace(/\s+/g, " ");
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replaceAll("&quot;", "\"")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .replace(/\s+/g, " ");
 
 describe("the panel, fed by the .NET API", () => {
   it("lists the requests", () => {
@@ -124,6 +133,29 @@ describe("the panel, fed by the .NET API", () => {
     const query = (nplus1 as Profile).queries[1]!;
     assert.deepEqual(query.params, []);
     assert.equal(runnableSql(query), query.sql);
+  });
+});
+
+describe("the hints a query's SQL gives", () => {
+  const analysis = { ...emptyAnalysis(), findings: findings as Record<string, Finding[]> };
+
+  it("shows the first one that was checked under the closed row", () => {
+    const html = text(page({ profile: search as Profile, analysis }));
+    assert.match(html, /Pages through "Users" ordered by "Name", which several rows can share.* and 1 more/);
+    assert.doesNotMatch(html, /could not be checked/);
+  });
+
+  it("shows them all on the open row, the unchecked one marked, with the EF Core code first", () => {
+    const html = page({ profile: search as Profile, analysis, expanded: new Set(["q_1"]) });
+    const shown = text(html);
+    assert.match(shown, /What it finds/);
+    assert.match(shown, /not checked Skips rows by OFFSET, and how many is hidden/);
+    assert.match(shown, /\.ThenBy\(u => u\.Id\)/);
+    assert.match(shown, /modelBuilder\.HasPostgresExtension\("pg_trgm"\);/);
+    assert.match(shown, /Show SQL/);
+    assert.doesNotMatch(shown, /CREATE INDEX/);
+    assert.match(shown, /EF Core docs.*PostgreSQL manual/);
+    assert.match(shown, /The connection that ran this query is not one the profiler can ask/);
   });
 });
 

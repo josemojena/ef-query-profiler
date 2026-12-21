@@ -18,6 +18,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public bool ReadInterrupted { get; init; }
     public Type? Context { get; init; }
     public IModel? Model { get; init; }
+    public string? Provider { get; init; }
 
     public QueryRecord ToQueryRecord(string id, string? operationId = null) => new()
     {
@@ -26,8 +27,11 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         Sql = Text.Sql,
         Params = Text.Params,
         ParamNames = Text.ParamNames,
+        ValuesShown = Text.ValuesShown,
         Context = Context,
         Model = Model,
+        Provider = Provider,
+        ListSizes = Text.ListSizes,
         Fingerprint = Text.Fingerprint,
         DuplicateKey = Text.DuplicateKey,
         StartMs = Math.Round(StartMs, 2),

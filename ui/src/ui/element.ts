@@ -34,6 +34,7 @@ export class ProfilerToolbar extends HTMLElement {
   #calls: Call[] = [];
   /** Whether the server analyses queries, as /api/meta says. */
   #analyzes = false;
+  #findings = false;
   #tracker?: Tracker;
   /** The path navigated to, until the call that loads it is seen. */
   #navigatedTo?: string;
@@ -75,12 +76,13 @@ export class ProfilerToolbar extends HTMLElement {
   async #load() {
     const { base } = this.#state;
     const [meta, recent] = await Promise.all([
-      getJson<{ root?: string; analysis?: boolean }>(`${base}/api/meta`),
+      getJson<{ root?: string; analysis?: boolean; findings?: boolean }>(`${base}/api/meta`),
       getJson<ProfileListItem[]>(`${base}/api/profiles?limit=${RECENT_ASKED}`),
     ]);
     if (!meta) return;
     this.#state.root = meta.root ?? "";
     this.#analyzes = meta.analysis === true;
+    this.#findings = this.#analyzes || meta.findings === true;
     this.#state.recent = shownRecent(recent ?? []);
     this.#stopFollowing = followProfiles(`${base}/api/stream`, {
       onProfile: (item) => this.#onProfile(item),
@@ -131,7 +133,7 @@ export class ProfilerToolbar extends HTMLElement {
       this.#state.expanded = new Set();
       const analysis = emptyAnalysis();
       this.#state.analysis = analysis;
-      if (this.#analyzes)
+      if (this.#findings)
         void loadFindings(this.#state.base, profile.token).then((findings) => {
           analysis.findings = findings;
           this.#render();
