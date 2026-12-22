@@ -22,6 +22,19 @@ EFQueryProfiler.QueryProfilerScriptTagHelper
 EFQueryProfiler.QueryProfilerScriptTagHelper.QueryProfilerScriptTagHelper(System.IServiceProvider! services) -> void
 EFQueryProfiler.QueryProfilerScriptTagHelper.ViewContext.get -> Microsoft.AspNetCore.Mvc.Rendering.ViewContext!
 EFQueryProfiler.QueryProfilerScriptTagHelper.ViewContext.set -> void
+EFQueryProfiler.Testing.QueryLimitException
+EFQueryProfiler.Testing.QueryProfilerTestingExtensions
+EFQueryProfiler.Testing.QueryProfilerTestingExtensions.extension(System.IServiceProvider!)
+EFQueryProfiler.Testing.QueryProfilerTestingExtensions.extension(System.IServiceProvider!).QueriesOfAsync(System.Net.Http.HttpResponseMessage! response, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<EFQueryProfiler.Testing.RecordedQueries!>!
+EFQueryProfiler.Testing.RecordedQueries
+EFQueryProfiler.Testing.RecordedQueries.Count.get -> int
+EFQueryProfiler.Testing.RecordedQueries.Queries.get -> System.Collections.Generic.IReadOnlyList<EFQueryProfiler.Testing.RecordedQuery!>!
+EFQueryProfiler.Testing.RecordedQueries.ShouldNotRepeat(int moreThan = 1) -> EFQueryProfiler.Testing.RecordedQueries!
+EFQueryProfiler.Testing.RecordedQueries.ShouldRunAtMost(int limit) -> EFQueryProfiler.Testing.RecordedQueries!
+EFQueryProfiler.Testing.RecordedQuery
+EFQueryProfiler.Testing.RecordedQuery.Rows.get -> int?
+EFQueryProfiler.Testing.RecordedQuery.Source.get -> string?
+EFQueryProfiler.Testing.RecordedQuery.Sql.get -> string!
 Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions
 Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.extension(Microsoft.AspNetCore.Builder.IApplicationBuilder!)
 Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.extension(Microsoft.AspNetCore.Builder.IApplicationBuilder!).UseQueryProfiler() -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
@@ -41,11 +54,13 @@ Microsoft.Extensions.Hosting.QueryProfilerHostExtensions
 Microsoft.Extensions.Hosting.QueryProfilerHostExtensions.extension(Microsoft.Extensions.Hosting.IHost!)
 Microsoft.Extensions.Hosting.QueryProfilerHostExtensions.extension(Microsoft.Extensions.Hosting.IHost!).UseQueryProfiler() -> Microsoft.Extensions.Hosting.IHost!
 override EFQueryProfiler.QueryProfilerScriptTagHelper.Process(Microsoft.AspNetCore.Razor.TagHelpers.TagHelperContext! context, Microsoft.AspNetCore.Razor.TagHelpers.TagHelperOutput! output) -> void
+override EFQueryProfiler.Testing.RecordedQueries.ToString() -> string!
 static EFQueryProfiler.QueryProfiler.BeginOperation(string! name) -> System.IDisposable!
+static EFQueryProfiler.Testing.QueryProfilerTestingExtensions.QueriesOfAsync(this System.IServiceProvider! services, System.Net.Http.HttpResponseMessage! response, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<EFQueryProfiler.Testing.RecordedQueries!>!
 static Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.UseQueryProfiler(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.UseQueryProfiler(this Microsoft.AspNetCore.Builder.WebApplication! app) -> Microsoft.AspNetCore.Builder.WebApplication!
 static Microsoft.Extensions.DependencyInjection.QueryProfilerCorsPolicyBuilderExtensions.WithQueryProfilerHeaders(this Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder! policy) -> Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder!
 static Microsoft.Extensions.DependencyInjection.QueryProfilerServiceCollectionExtensions.AddQueryProfiler(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<EFQueryProfiler.QueryProfilerOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Microsoft.Extensions.DependencyInjection.QueryProfilerServiceProviderExtensions.ProfileTaskAsync(this System.IServiceProvider! services, string! name, System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! task, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 static Microsoft.Extensions.DependencyInjection.QueryProfilerServiceProviderExtensions.ProfileTaskAsync<T>(this System.IServiceProvider! services, string! name, System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! task, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<T>!
 static Microsoft.Extensions.Hosting.QueryProfilerHostExtensions.UseQueryProfiler(this Microsoft.Extensions.Hosting.IHost! host) -> Microsoft.Extensions.Hosting.IHost!
-static Microsoft.AspNetCore.Builder.QueryProfilerApplicationBuilderExtensions.UseQueryProfiler(this Microsoft.AspNetCore.Builder.WebApplication! app) -> Microsoft.AspNetCore.Builder.WebApplication!

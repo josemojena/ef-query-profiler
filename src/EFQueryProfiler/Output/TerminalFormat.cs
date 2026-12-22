@@ -60,10 +60,6 @@ internal static class TerminalFormat
     private static (string Name, string What, string Where, string? Fix) Describe(Profile profile, Warning warning, Dictionary<string, N1Fix> fixes)
     {
         var query = profile.Queries.FirstOrDefault(q => q.Id == warning.QueryIds.FirstOrDefault());
-        var operation = query?.OpId is { } opId ? profile.Operations.FirstOrDefault(op => op.Id == opId) : null;
-        var subject = operation is not null
-            ? (operation.Model is null ? operation.Action : $"{operation.Model}.{operation.Action}")
-            : (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
         var amount = warning.Kind == WarningKind.Slow
             ? $"{Math.Round(query?.DurationMs ?? 0).ToString(CultureInfo.InvariantCulture)} ms"
             : Count(warning.QueryIds.Length, "time");
@@ -74,15 +70,24 @@ internal static class TerminalFormat
             _ => "slow",
         };
         var where = query?.Origin is [var frame, ..] ? $"{frame.File}:{frame.Line.ToString(CultureInfo.InvariantCulture)}" : "";
-        var best = warning.Kind == WarningKind.NPlusOne && fixes.TryGetValue(query?.Id ?? "", out var fix) && fix is { Confidence: not FixConfidence.Low, Options: [var option, ..] } ? option : null;
-        var advice = best is null ? null : $"→ {best.Short}: {Count(best.Queries, "query", "queries")} instead of {best.Instead.ToString(CultureInfo.InvariantCulture)}";
-        return (name, $"{subject}, {amount}", where, advice);
+        var advice = warning.Kind == WarningKind.NPlusOne ? Advice(fixes.GetValueOrDefault(query?.Id ?? "")) : null;
+        return (name, $"{Subject(profile, query)}, {amount}", where, advice);
     }
 
-    private static string ShortSql(string sql)
+    /// <summary>What ran a query, such as Posts.ToListAsync; without an operation, its table.</summary>
+    public static string Subject(Profile profile, QueryRecord? query) =>
+        query?.OpId is { } opId && profile.Operations.FirstOrDefault(op => op.Id == opId) is { } operation
+            ? (operation.Model is null ? operation.Action : $"{operation.Model}.{operation.Action}")
+            : (query is null ? null : SqlShape.MainTable(query.Sql)) ?? ShortSql(query?.Sql ?? "");
+
+    public static string? Advice(N1Fix? fix) => fix is { Confidence: not FixConfidence.Low, Options: [var best, ..] }
+        ? $"→ {best.Short}: {Count(best.Queries, "query", "queries")} instead of {best.Instead.ToString(CultureInfo.InvariantCulture)}"
+        : null;
+
+    public static string ShortSql(string sql, int length = 40)
     {
         var line = string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return line.Length > 40 ? line[..39] + "…" : line;
+        return line.Length > length ? line[..(length - 1)] + "…" : line;
     }
 
     /// <summary>The panel's address on each server address this machine can open it at.</summary>

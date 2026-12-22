@@ -64,6 +64,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
     /// <summary>
     /// Where the app called SaveChanges. Its commands run after an await of EF Core's own, without
     /// the app's code on their stack, and the connection may already be open, as in a transaction.
+    /// A synchronous call, or SQLite, keeps that code on the stack of every command: still one call.
     /// </summary>
     public void SaveChangesStarting(DbContext context, CallSite? site)
     {
@@ -103,7 +104,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
             if (_completed)
                 return;
             _openedFrom.Remove(connectionId, out var openedFrom);
-            if (site is null && source == CommandSource.SaveChanges && context is not null && _savingFrom.TryGetValue(context, out var saving))
+            if (source == CommandSource.SaveChanges && context is not null && _savingFrom.TryGetValue(context, out var saving))
             {
                 site = saving;
                 // The next batches of the same SaveChanges join its operation through the connection.

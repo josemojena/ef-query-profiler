@@ -30,6 +30,14 @@ public sealed class SqliteTests : IAsyncLifetime
                 web.MapGet("/nplus1", (AppDbContext db, CancellationToken ct) => UserPostsQueries.NPlusOneAsync(db, ct));
                 web.MapGet("/page", (AppDbContext db, CancellationToken ct) =>
                     db.Users.OrderBy(u => u.Name).Skip(2).Take(2).Select(u => u.Name).ToListAsync(ct));
+                web.MapPost("/users/each", async (AppDbContext db, CancellationToken ct) =>
+                {
+                    for (var i = 0; i < 6; i++)
+                    {
+                        db.Users.Add(new User { Name = $"User {i}" });
+                        await db.SaveChangesAsync(ct);
+                    }
+                });
                 web.MapPost("/users", async (AppDbContext db, CancellationToken ct) =>
                 {
                     db.Users.AddRange(new User { Name = "Frances Allen" }, new User { Name = "John Backus" });
@@ -78,6 +86,16 @@ public sealed class SqliteTests : IAsyncLifetime
         var profile = await _app.WaitForProfileAsync(Token(response));
 
         Assert.Equal(2, profile.Queries.Sum(q => q.ChangedRows ?? 0));
+    }
+
+    [Fact]
+    public async Task A_loop_of_SaveChanges_is_still_one_though_each_sends_the_same_statement()
+    {
+        using var response = await _app.Client.PostAsync("/users/each", null, Ct);
+        var profile = await _app.WaitForProfileAsync(Token(response));
+
+        Assert.Equal(6, Assert.Single(profile.Warnings).QueryIds.Length);
+        Assert.Equal(6, profile.Operations.Length);
     }
 
     [Fact]

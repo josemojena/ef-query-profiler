@@ -145,6 +145,49 @@ works only in the panel of the process that ran the query.
 Once there is more than requests, the panel's list splits them: **Requests**, **Tasks** (tasks
 and console runs) and **Between requests** (startup and background).
 
+## Query limits in your tests
+
+A test can fail when a route asks the database for too much, so an N+1 that someone adds next month
+stops there. It uses the same package: nothing else to install, and any test framework.
+
+```csharp
+using EFQueryProfiler.Testing;
+
+[Fact]
+public async Task The_user_list_asks_once()
+{
+    using var response = await factory.CreateClient().GetAsync("/users");
+
+    var queries = await factory.Services.QueriesOfAsync(response);
+
+    queries.ShouldRunAtMost(2).ShouldNotRepeat();
+}
+```
+
+`factory` is a `WebApplicationFactory<Program>`, over a real database with at least two rows of what
+the route lists: with one, a loop runs once and cannot be told from a query. A failure says what ran,
+from where and how to fix it:
+
+```text
+GET /users ran the same statement more than once:
+
+  6 × Posts.ToListAsync  src/Users/UserQueries.cs:18
+      SELECT p."Title" FROM "Posts" AS p WHERE p."AuthorId" = @user_Id ORDER BY p."Id"
+      → projection: 1 query instead of 7
+```
+
+- `ShouldRunAtMost(limit)` counts every query of the request, as the panel does.
+- `ShouldNotRepeat()` fails when a statement runs twice, with other values or the same ones. It does
+  not wait for `NPlusOneThreshold`, because tests have few rows. `ShouldNotRepeat(moreThan: 2)` allows
+  a pair. The statements of one `SaveChanges` count as one.
+- `Count` and `Queries` are there for assertions of your own.
+
+The queries are those of that response's request, so tests can run in parallel. The app must run in
+Development, as `WebApplicationFactory` does by default. If the profiler did not record the request,
+`QueriesOfAsync` throws: a test never passes because nothing was watching.
+
+There is no check on time: it depends on the machine, and a test that fails now and then gets ignored.
+
 ## Options
 
 ```csharp

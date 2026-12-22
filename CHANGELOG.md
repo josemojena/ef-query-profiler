@@ -20,6 +20,8 @@ for Node.
   script for the rest, a plugin for Vite.
 - **Work outside requests.** Startup, hosted services, `ProfileTaskAsync()` and console apps, which
   can send their profiles to your API's panel.
+- **Query limits in tests.** `QueriesOfAsync(response)` gives a test the queries of its request, with
+  `ShouldRunAtMost()` and `ShouldNotRepeat()`.
 - **Safe by default.** Only in Development, only from your machine, with values hidden.
 
 Tested with .NET 10, EF Core 10, PostgreSQL 14 to 18 and SQLite.
