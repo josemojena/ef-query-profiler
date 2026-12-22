@@ -11,7 +11,8 @@ for Node.
 - **Capture.** Every request's EF Core queries, with their time, their rows, the operation and the
   line of your code behind them. `AddDbContext`, pools and factories need no change.
 - **Warnings.** N+1 loops, with the LINQ that replaces them; repeated and slow queries.
-- **Hints from the SQL,** on any provider, and more on PostgreSQL.
+- **Hints from the SQL,** on any provider, and more on PostgreSQL. One is EF Core's own: several
+  `Include`s of collections that multiply the rows.
 - **Explain plan,** on PostgreSQL: the plan, what the indexes and statistics say about it, and the
   missing index as SQL and as `HasIndex`. With `MeasurePlans`, `EXPLAIN ANALYZE` and trials of the
   index too.

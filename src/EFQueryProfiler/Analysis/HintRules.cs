@@ -125,6 +125,12 @@ internal static class HintRules
             Pagination,
             ManyRowsCheck),
         new QueryRule(
+            "multiplied-rows", "*", Warning, Model,
+            "One query joins each collection to the same rows, so the database returns every combination of them: the sizes multiply instead of adding up.",
+            ".Include(u => u.Posts).Include(u => u.Comments).AsSplitQuery()",
+            "https://learn.microsoft.com/ef/core/querying/single-split-queries",
+            MultipliedRowsCheck),
+        new QueryRule(
             "write-every-row", "*", Warning, Sql,
             "An UPDATE or DELETE without WHERE changes every row of the table: ExecuteUpdate and ExecuteDelete send one when no Where comes before them.",
             "db.Posts.Where(p => p.AuthorId == id).ExecuteDeleteAsync()",
@@ -388,17 +394,40 @@ internal static class HintRules
             yield break;
         if (c.Query.Rows is not { } rows)
         {
-            // Other providers' readers never tell, and a SELECT from no table returns no list.
-            if (main.Tables.Length == 0 || HintAnalyzer.Engine(c.Query.Provider) != "postgres")
+            // Other providers' readers never tell, nor EF Core's own copy, and a SELECT from no table returns no list.
+            if (c.Query.Buffered || main.Tables.Length == 0 || HintAnalyzer.Engine(c.Query.Provider) != "postgres")
                 yield break;
             yield return new Hint("Its rows were not counted, since the app did not read them all, so whether it returns too many could not be checked.", One(main), Unchecked: true);
         }
-        else if (rows >= ManyRows)
+        // When collections multiply, that is the cause to fix first: Take() would cut entities, not combinations.
+        else if (rows >= ManyRows && SideBySide(c).IsEmpty)
             yield return new Hint(
                 $"Returned {Count(rows)} rows with no limit: if the page shows fewer, Take() or keyset paging reads only those.",
                 One(main),
                 Fix: new HintFix("paginate", "Read one page at a time.", KeyOf(c, main) is { } key ? $".OrderBy({key.Letter} => {key.Letter}.{key.Property.Name}).Take(pageSize)" : ".Take(pageSize)"));
     }
+
+    private static IEnumerable<Hint> MultipliedRowsCheck(HintContext c)
+    {
+        if (SideBySide(c) is not { IsEmpty: false } collections)
+            yield break;
+        var product = (long)Math.Pow(10, collections.Length);
+        var returned = c.Query.Rows is { } rows ? $" This run returned {Count(rows)} {(rows == 1 ? "row" : "rows")}." : "";
+        yield return new Hint(
+            $"{And(collections)} are joined side by side, so every combination of them is a row: 10 of each come back as {Count(product)} rows, not {Count(10 * collections.Length)}.{returned}",
+            Fix: new HintFix(
+                "split-query",
+                "Load each collection with its own query. Each is one more round trip, and another user's change can land between them.",
+                ".AsSplitQuery()"),
+            // With few rows it costs nothing yet; it will once the lists grow.
+            Severity: c.Query.Rows >= ManyRows ? Warning : Info);
+    }
+
+    private static ImmutableArray<string> SideBySide(HintContext c) =>
+        c.Sql.Kind == SqlQueryKind.Select && c.Query.Model is { } model ? JoinedCollections.SideBySide(c.Query.Sql, model) : [];
+
+    private static string And(ImmutableArray<string> names) =>
+        $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
 
     private static IEnumerable<Hint> WriteEveryRowCheck(HintContext c)
     {

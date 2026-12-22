@@ -50,7 +50,8 @@ internal sealed record Finding(
     int? Step = null);
 
 /// <summary>What a rule's check returns; the analyzer adds the rule's id, severity and docs.</summary>
-internal sealed record Hint(string Message, string? Table = null, string? Column = null, HintFix? Fix = null, bool Unchecked = false);
+/// <param name="Severity">When this case weighs less than the rule's own severity.</param>
+internal sealed record Hint(string Message, string? Table = null, string? Column = null, HintFix? Fix = null, bool Unchecked = false, Severity? Severity = null);
 
 /// <summary>A rule about one statement, read from its SQL, its values, its rows and the EF Core model.</summary>
 internal interface IQueryRule
@@ -175,7 +176,7 @@ internal static class HintAnalyzer
             foreach (var hint in Checked(rule, context))
             {
                 var finding = new Finding(
-                    rule.Id, rule.Severity, "query", hint.Message, hint.Table, hint.Column, hint.Fix, rule.Docs, hint.Unchecked ? true : null);
+                    rule.Id, hint.Severity ?? rule.Severity, "query", hint.Message, hint.Table, hint.Column, hint.Fix, rule.Docs, hint.Unchecked ? true : null);
                 if (!findings.Any(f => f.Rule == finding.Rule && f.Message == finding.Message))
                     findings.Add(finding);
             }

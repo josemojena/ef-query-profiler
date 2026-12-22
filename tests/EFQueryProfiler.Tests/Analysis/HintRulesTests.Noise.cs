@@ -31,6 +31,12 @@ public sealed partial class HintRulesTests
         ["huge-in-list"] = new($"""{Items} WHERE i."Id" = ANY (@ids)""", Sizes: new() { ["ids"] = 1500 }),
         ["random-order"] = new($"{Items} ORDER BY random() LIMIT @p"),
         ["many-rows"] = new(Items, Rows: 2500),
+        ["multiplied-rows"] = new("""
+            SELECT i."Id", t."Id", p."Id" FROM "Items" AS i
+            LEFT JOIN "Tags" AS t ON i."Id" = t."ItemId"
+            LEFT JOIN "Photo" AS p ON i."Id" = p."ItemId"
+            ORDER BY i."Id", t."Id"
+            """),
         ["write-every-row"] = new("""DELETE FROM "Tags" AS t"""),
         ["update-every-row"] = new("""UPDATE "Items" AS i SET "Score" = @p"""),
         ["by-key"] = new($"""{Items} WHERE i."Id" = @id"""),

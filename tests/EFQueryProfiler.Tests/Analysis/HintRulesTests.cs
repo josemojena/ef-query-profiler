@@ -436,6 +436,8 @@ public sealed partial class HintRulesTests
             modelBuilder.Entity<Item>().HasIndex(i => i.Slug).IsUnique();
             modelBuilder.Entity<Item>().HasIndex(i => i.Code).IsUnique();
             modelBuilder.Entity<Tag>().HasIndex(t => new { t.ItemId, t.Label }).IsUnique();
+            modelBuilder.Entity<Item>().HasMany<Tag>().WithOne().HasForeignKey(t => t.ItemId);
+            modelBuilder.Entity<Item>().HasMany<Photo>().WithOne().HasForeignKey(p => p.ItemId);
         }
     }
 
@@ -455,5 +457,11 @@ public sealed partial class HintRulesTests
         public int Id { get; set; }
         public int ItemId { get; set; }
         public string Label { get; set; } = "";
+    }
+
+    private sealed class Photo
+    {
+        public int Id { get; set; }
+        public int ItemId { get; set; }
     }
 }

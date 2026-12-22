@@ -62,9 +62,10 @@ public sealed class RuleInventoryTests
     public void The_inventory_lists_every_common_and_postgres_rule_of_the_node_version()
     {
         // Common rules run on every engine or on several; PostgreSQL's own name one engine.
-        var common = Rows.Count(r => r.Node == "*" || r.Node.Contains(' ', StringComparison.Ordinal));
+        var ported = Rows.Where(r => r.Node != "—").ToList();
+        var common = ported.Count(r => r.Node == "*" || r.Node.Contains(' ', StringComparison.Ordinal));
 
-        Assert.Equal((29, 31), (common, Rows.Count - common));
+        Assert.Equal((29, 31), (common, ported.Count - common));
     }
 
     private static List<Row> Read()

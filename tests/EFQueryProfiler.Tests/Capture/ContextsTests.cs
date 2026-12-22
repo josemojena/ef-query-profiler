@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EFQueryProfiler.Capture;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Samples.Shared.Data;
 
@@ -42,6 +44,43 @@ public sealed class ContextsTests(PostgresFixture postgres)
             using var answer = await app.Client.SendAsync(ask, Ct);
             var analysis = await answer.Content.ReadFromJsonAsync<JsonElement>(Ct);
             Assert.True(analysis.TryGetProperty("plan", out _), analysis.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task Another_listener_s_events_are_not_taken_for_its_own()
+    {
+        // As OpenTelemetry may: once one subscriber wants an event, every subscriber gets it.
+        using var everything = DiagnosticListener.AllListeners.Subscribe(new Everything());
+        var logs = new LogCollector();
+        await using var app = await ProfiledApp.StartAsync(
+            _ => { },
+            services: services => services.AddSampleDatabase(postgres.ConnectionString).AddSingleton<ILoggerProvider>(logs));
+
+        await using (var scope = app.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.CountAsync(Ct);
+
+        Assert.DoesNotContain(logs.From("EFQueryProfiler"), text => text.Contains("could not record", StringComparison.Ordinal));
+    }
+
+    private sealed class Everything : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>
+    {
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == DbLoggerCategory.Name)
+                listener.Subscribe(this);
+        }
+
+        public void OnNext(KeyValuePair<string, object?> value)
+        {
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
         }
     }
 

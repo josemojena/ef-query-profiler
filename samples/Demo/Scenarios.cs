@@ -56,5 +56,14 @@ public static class Scenarios
         new("/demo/everything", "A list without a limit", "many-rows",
             "2,000 users for a page that shows a few.",
             async (db, ct) => (await db.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync(ct)).Count),
+        new("/demo/two-lists", "Two lists in one query", "multiplied-rows",
+            "Five users with 50 posts and 20 comments each: 5,000 rows for 350 things.",
+            async (db, ct) => (await Lists(db).ToListAsync(ct)).Select(u => new { u.Name, Posts = u.Posts.Count, Comments = u.Comments.Count })),
+        new("/demo/two-lists-split", "The same lists with AsSplitQuery", "",
+            "Three queries and 355 rows. EF Core buffers these, so the panel cannot count them.",
+            async (db, ct) => (await Lists(db).AsSplitQuery().ToListAsync(ct)).Select(u => new { u.Name, Posts = u.Posts.Count, Comments = u.Comments.Count })),
     ];
+
+    private static IQueryable<User> Lists(DemoDb db) =>
+        db.Users.AsNoTracking().OrderBy(u => u.Id).Take(5).Include(u => u.Posts).Include(u => u.Comments);
 }

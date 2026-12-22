@@ -64,6 +64,8 @@ internal sealed record QueryRecord
     public double? ReadMs { get; init; }
     /// <summary>The rows the database sent, known only when the app read them all.</summary>
     public int? Rows { get; init; }
+    /// <summary>EF Core copied the rows before the app read them, so their count is unknown even when it read them all.</summary>
+    [JsonIgnore] public bool Buffered { get; init; }
     /// <summary>The rows a write changed.</summary>
     public int? ChangedRows { get; init; }
     public required QueryOutcome Outcome { get; init; }

@@ -183,6 +183,8 @@ public sealed class RecordedQueriesTests(WebApplicationFactory<Program> factory,
             services: all =>
             {
                 all.AddDbContext<AppDbContext>(db => _ = sqlite is null ? db.UseNpgsql(postgres.ConnectionString) : db.UseSqlite($"Data Source={sqlite}"));
+                // A busy machine makes any query slow, and that warning is not what these tests are about.
+                all.Configure<QueryProfilerOptions>(options => options.SlowQueryMs = 60_000);
                 services?.Invoke(all);
             });
 

@@ -93,3 +93,11 @@ Before other databases, the comparison that decides how they will fit:
 
   The rules stay common; their messages and fixes say what EF Core does.
 - **The model instead of the catalog.** `unstable-order` reads uniqueness from the EF Core model, so it needs no connection. In stage 16 the catalog can confirm it, as with an index created outside migrations.
+
+## Rules of its own
+
+Not in the Node version: they come from how EF Core loads related data.
+
+| Rule | Node | Here | Stage | Positive test | Negative test | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `multiplied-rows` | — | `*` | 15 | `Collections_loaded_side_by_side_multiply_and_suggest_a_split_query` | `One_collection_a_chain_or_the_apps_own_joins_multiply_nothing` | Two or more `Include`s of collections, or lists in a projection, neither inside the other. The model tells a collection from a reference by its foreign key. A note under 1,000 rows and a warning from there on, instead of `many-rows`. Joins the app wrote itself are left alone. |

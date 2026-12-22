@@ -56,6 +56,9 @@ internal sealed class EfCoreCommandObserver(
 
     public void OnNext(KeyValuePair<string, object?> diagnostic)
     {
+        // Once any subscriber in the process wants an event, every subscriber gets it.
+        if (!ObservedEvents.Contains(diagnostic.Key))
+            return;
         try
         {
             var recorder = profiles.Current ?? (profiles.Claimed ? null : outside.For(diagnostic.Value));

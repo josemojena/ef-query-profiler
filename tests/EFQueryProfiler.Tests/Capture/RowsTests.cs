@@ -1,3 +1,4 @@
+using EFQueryProfiler.Analysis;
 using EFQueryProfiler.Capture;
 using EFQueryProfiler.Storage;
 using EFQueryProfiler.Tests.Infrastructure;
@@ -36,6 +37,19 @@ public sealed class RowsTests(PostgresFixture postgres)
 
         Assert.Equal([4, 0, 1, 1, 4, null, null, null], queries.Select(q => q.Rows));
         Assert.Equal([null, null, null, null, null, 3, 3, 3], queries.Select(q => q.ChangedRows));
+    }
+
+    [Fact]
+    public async Task Rows_EF_Core_copies_first_are_unknown_and_not_blamed_on_the_app()
+    {
+        await using var app = await StartAsync(web => web.MapGet("/split", async (AppDbContext db, CancellationToken ct) =>
+            (await db.Users.OrderBy(u => u.Id).Include(u => u.Posts).AsSplitQuery().ToListAsync(ct)).Count));
+
+        var profile = await GetProfileAsync(app, "/split");
+
+        Assert.Equal(2, profile.Queries.Length);
+        Assert.All(profile.Queries, q => Assert.Equal((null, true), (q.Rows, q.Buffered)));
+        Assert.Empty(HintAnalyzer.Findings(profile));
     }
 
     [Fact]

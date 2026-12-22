@@ -6,17 +6,19 @@ public sealed class DemoDb(DbContextOptions<DemoDb> options) : DbContext(options
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Post> Posts => Set<Post>();
+    public DbSet<Comment> Comments => Set<Comment>();
 
-    // No index beyond the keys and AuthorId's, which EF Core adds: the demo is about finding the missing ones.
+    // No index beyond the keys and the foreign keys', which EF Core adds: the demo is about finding the missing ones.
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<User>().Property(u => u.Name).HasMaxLength(100);
         model.Entity<User>().Property(u => u.Email).HasMaxLength(200);
         model.Entity<Post>().Property(p => p.Title).HasMaxLength(200);
         model.Entity<Post>().Property(p => p.Slug).HasMaxLength(200);
+        model.Entity<Comment>().Property(c => c.Body).HasMaxLength(200);
     }
 
-    /// <summary>2,000 users and 100,000 posts, all made up and the same every time.</summary>
+    /// <summary>2,000 users, 100,000 posts and 40,000 comments, all made up and the same every time.</summary>
     public async Task CreateAsync(CancellationToken ct = default)
     {
         await Database.EnsureCreatedAsync(ct);
@@ -32,7 +34,10 @@ public sealed class DemoDb(DbContextOptions<DemoDb> options) : DbContext(options
                    timestamptz '2026-01-01 00:00Z' + n * 7919 % 100000 * interval '5 minutes'
             FROM generate_series(1, 100000) AS n;
 
-            ANALYZE "Users", "Posts";
+            INSERT INTO "Comments" ("Body", "UserId")
+            SELECT 'Comment number ' || n, 1 + n % 2000 FROM generate_series(1, 40000) AS n;
+
+            ANALYZE "Users", "Posts", "Comments";
             """, ct);
     }
 }
@@ -43,6 +48,7 @@ public sealed class User
     public required string Name { get; set; }
     public required string Email { get; set; }
     public List<Post> Posts { get; } = [];
+    public List<Comment> Comments { get; } = [];
 }
 
 public sealed class Post
@@ -54,4 +60,11 @@ public sealed class Post
     public User Author { get; set; } = null!;
     public int Views { get; set; }
     public DateTimeOffset PublishedAt { get; set; }
+}
+
+public sealed class Comment
+{
+    public int Id { get; set; }
+    public required string Body { get; set; }
+    public int UserId { get; set; }
 }

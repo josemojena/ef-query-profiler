@@ -17,6 +17,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
     public int? ChangedRows { get; init; }
     /// <summary>EF Core stopped reading this query's rows because of an error or a cancellation.</summary>
     public bool ReadInterrupted { get; init; }
+    public bool Buffered { get; init; }
     public Type? Context { get; init; }
     public IModel? Model { get; init; }
     public string? Provider { get; init; }
@@ -41,6 +42,7 @@ internal sealed record RecordedCommand(CommandText Text, DbCommandMethod Method,
         DurationMs = DurationMs is { } duration ? Math.Round(duration, 2) : null,
         ReadMs = ReadMs is { } read ? Math.Round(read, 2) : null,
         Rows = Rows,
+        Buffered = Buffered,
         ChangedRows = ChangedRows,
         Outcome = Outcome,
         Error = Error,

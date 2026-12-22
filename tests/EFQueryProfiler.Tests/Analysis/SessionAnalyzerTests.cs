@@ -93,6 +93,18 @@ public sealed class SessionAnalyzerTests
     }
 
     [Fact]
+    public void A_rule_weighs_as_much_as_its_worst_finding()
+    {
+        List<(SessionShape, QueryAnalysis)> analyzed =
+        [
+            (Shape("small", runs: 1, ms: 9), Analysis(Finding("multiplied-rows", Severity.Info, "small"))),
+            (Shape("big", runs: 1, ms: 5), Analysis(Finding("multiplied-rows", Severity.Warning, "big"))),
+        ];
+
+        Assert.Equal(Severity.Warning, Assert.Single(SessionAnalyzer.Rules(analyzed)).Severity);
+    }
+
+    [Fact]
     public void Tables_count_the_queries_that_read_them_in_full()
     {
         var full = new PlanStep("Seq Scan", StepKind.Read) { Relation = "Notes", Access = Access.Full };

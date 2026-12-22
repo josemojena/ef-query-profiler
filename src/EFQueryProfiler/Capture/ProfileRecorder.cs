@@ -232,6 +232,7 @@ internal sealed class ProfileRecorder(ProfileKind kind, string method, string ur
                 {
                     Rows = _commands[index].ReadInterrupted ? null : end.Rows,
                     ChangedRows = end.ChangedRows,
+                    Buffered = end.Buffered,
                 };
         }
     }

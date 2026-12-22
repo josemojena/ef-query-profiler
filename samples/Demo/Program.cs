@@ -50,8 +50,8 @@ static string Page(bool profiled)
         </head>
         <body>
           <h1>EF Query Profiler demo</h1>
-          <p>2,000 made-up users and 100,000 made-up posts. Run a query, then open it from the bar
-             below or in <a href="/_profiler" target="_blank">the panel</a>.</p>
+          <p>2,000 users, 100,000 posts and 40,000 comments, all made up. Run a query, then open it
+             from the bar below or in <a href="/_profiler" target="_blank">the panel</a>.</p>
           <ol>{{rows}}</ol>
           <script>
             for (const button of document.querySelectorAll("button"))

@@ -94,7 +94,7 @@ public sealed class SqliteTests : IAsyncLifetime
         using var response = await _app.Client.PostAsync("/users/each", null, Ct);
         var profile = await _app.WaitForProfileAsync(Token(response));
 
-        Assert.Equal(6, Assert.Single(profile.Warnings).QueryIds.Length);
+        Assert.Equal(6, Assert.Single(profile.Warnings, w => w.Kind == WarningKind.NPlusOne).QueryIds.Length);
         Assert.Equal(6, profile.Operations.Length);
     }
 

@@ -179,6 +179,7 @@ internal sealed class SessionAnalyzer(QueryExplainer explainer)
                 sums[finding.Rule] = sums.TryGetValue(finding.Rule, out var sum)
                     ? sum with
                     {
+                        Severity = finding.Severity < sum.Severity ? finding.Severity : sum.Severity,
                         // It says what it found in the shape that took the longest so far.
                         Message = shape.TotalMs > sum.TotalMs / sum.Shapes ? finding.Message : sum.Message,
                         Example = shape.TotalMs > sum.TotalMs / sum.Shapes ? shape.Example : sum.Example,
