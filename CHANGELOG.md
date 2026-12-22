@@ -22,4 +22,4 @@ for Node.
   can send their profiles to your API's panel.
 - **Safe by default.** Only in Development, only from your machine, with values hidden.
 
-Tested with .NET 10, EF Core 10, PostgreSQL 16 to 18 and SQLite.
+Tested with .NET 10, EF Core 10, PostgreSQL 14 to 18 and SQLite.

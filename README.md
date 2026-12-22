@@ -70,7 +70,7 @@ What CI runs (`.github/workflows/ci.yml`), each step also runnable here:
 | Step                         | Locally                                                         |
 | ---------------------------- | --------------------------------------------------------------- |
 | Panel and Vite plugin        | `npm ci && npm run check && npm test` in `ui` and `vite-plugin` |
-| .NET tests, PostgreSQL 16–18 | `EF_QUERY_PROFILER_TEST_POSTGRES=postgres:16-alpine dotnet test --project tests/EFQueryProfiler.Tests` |
+| .NET tests, PostgreSQL 14–18 | `EF_QUERY_PROFILER_TEST_POSTGRES=postgres:16-alpine dotnet test --project tests/EFQueryProfiler.Tests` |
 | Panel in a browser           | MinimalApi and Demo running, then `npm ci && npx playwright install chromium && npm test` in `tests/Browser` |
 | Pack and install from scratch | `build/clean-install.sh`                                       |
 | Load test, against a budget  | `dotnet run --project benchmarks/EFQueryProfiler.LoadTest -c Release` |

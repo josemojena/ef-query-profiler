@@ -226,10 +226,10 @@ What the test suite has run against:
 | .NET and ASP.NET Core                | 10.0.12                  |
 | EF Core                              | 10.0.16; installs on 10.0.0 |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4                  |
-| PostgreSQL                           | 16.16, 17.12 and 18.6    |
+| PostgreSQL                           | 14.25, 16.16, 17.12 and 18.6 |
 
-Plans for queries whose values are hidden need PostgreSQL 16 or newer, which added
-`EXPLAIN (GENERIC_PLAN)`.
+Plans for queries whose values are hidden need PostgreSQL 12 or newer. On 12 and 13, trying an
+index cannot tell a table never counted from an empty one; the rest works.
 
 What works with each provider:
 
@@ -272,7 +272,7 @@ Npgsql. If it is only in the first requests, call `UseQueryProfiler()` earlier: 
 **Values show as hidden, or Measure it is missing.** Values need `EnableSensitiveDataLogging()` on
 your `DbContext`. Measuring needs that and `MeasurePlans`.
 
-**Explain plan does not offer itself, or refuses.** It needs PostgreSQL, 16 or newer when values
+**Explain plan does not offer itself, or refuses.** It needs PostgreSQL, 12 or newer when values
 are hidden, and the panel of the process that ran the query.
 
 **A SPA's calls do not join its page in the bar.** They cross origins: add
