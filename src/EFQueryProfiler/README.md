@@ -33,8 +33,8 @@ Call `UseQueryProfiler()` right after `Build()`, before any code that queries th
 startup, such as migrations or seeding. When nobody listens, EF Core stops announcing some events
 for a second, and a pooled `DbContext` keeps that decision into the first requests.
 
-With a `Startup` class, call it first in `Configure()`: `app.UseQueryProfiler()` works on any
-`IApplicationBuilder`.
+It needs the `WebApplication` that `WebApplication.CreateBuilder(args).Build()` returns. An app that
+still uses a `Startup` class is not supported, and stops at startup with a message that says so.
 
 You don't need to change `AddDbContext`. The profiler works with `AddDbContext`,
 `AddDbContextPool` and `IDbContextFactory`, in Minimal APIs and in controllers. Run the app and

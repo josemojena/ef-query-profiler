@@ -11,7 +11,7 @@ internal sealed class RequestClaim(EfCoreCommandObserver observer, ProfileContex
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
-        // Asked per request: with a Startup class, UseQueryProfiler() runs after this, inside next.
+        // Asked per request, not once here: the pipeline may be built before anything is recorded.
         app.Use(async (context, nextMiddleware) =>
         {
             if (!observer.Started)
