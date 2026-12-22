@@ -16,6 +16,8 @@ internal sealed record OrderColumn(string Column, bool Descending);
 /// The parts of a single-table SELECT that EF Core generates for one LINQ query: enough to tell
 /// what a repeated statement looks up, reads and orders by. Joins and set operations are not read.
 /// </summary>
+/// <param name="OtherOrder">Whether it orders by something other than its table's columns, which Order leaves out.</param>
+/// <param name="Limit">The number or parameter after LIMIT; empty for an expression, null without one. Offset likewise.</param>
 internal sealed record SqlStatement(
     string Table,
     SelectKind Select,
@@ -23,8 +25,12 @@ internal sealed record SqlStatement(
     ImmutableArray<(string Column, string Parameter)> Keys,
     bool OtherFilters,
     ImmutableArray<OrderColumn> Order,
-    bool Limited)
+    bool OtherOrder,
+    string? Limit,
+    string? Offset)
 {
+    public bool Limited => Limit is not null;
+
     private static readonly HashSet<string> Clauses =
         new(["WHERE", "ORDER", "LIMIT", "OFFSET", "GROUP", "HAVING", "FOR", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "JOIN", "WINDOW"], StringComparer.OrdinalIgnoreCase);
 
@@ -73,6 +79,7 @@ internal sealed record SqlStatement(
         }
 
         var order = ImmutableArray.CreateBuilder<OrderColumn>();
+        var otherOrder = false;
         var orderAt = t.FindIndex(x => Is(x, "ORDER"));
         if (orderAt >= 0 && depth[orderAt] == 0 && orderAt + 1 < t.Count && Is(t[orderAt + 1], "BY"))
         {
@@ -86,13 +93,23 @@ internal sealed record SqlStatement(
                 else
                 {
                     order.Clear();
+                    otherOrder = true;
                     break;
                 }
             }
         }
 
-        var limited = t.Where((x, i) => depth[i] == 0 && Is(x, "LIMIT")).Any();
-        return new SqlStatement(table, select, columns, keys.ToImmutable(), otherFilters, order.ToImmutable(), limited);
+        return new SqlStatement(
+            table, select, columns, keys.ToImmutable(), otherFilters, order.ToImmutable(), otherOrder, After("LIMIT"), After("OFFSET"));
+
+        string? After(string clause)
+        {
+            var at = t.FindIndex(x => Is(x, clause));
+            if (at < 0 || depth[at] != 0)
+                return null;
+            var alone = at + 2 >= t.Count || t[at + 2].Value == ";" || Clauses.Contains(t[at + 2].Value);
+            return alone && at + 1 < t.Count && t[at + 1].Kind is SqlTokenKind.Number or SqlTokenKind.Parameter ? t[at + 1].Value : "";
+        }
     }
 
     /// <summary>A key lookup: <c>alias."Column" = @parameter</c>, either way round.</summary>

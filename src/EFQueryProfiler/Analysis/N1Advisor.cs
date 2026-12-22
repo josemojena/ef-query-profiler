@@ -52,7 +52,7 @@ internal static class N1Advisor
         var mapped = first.Model is { } model ? Mapped.Find(model, loop.Table) : null;
         var property = mapped?.Property(key.Column);
         var loopQueries = ops.Count > 0 ? ops.Sum(op => op.QueryIds.Length) : queries.Count;
-        var context = new Context(profile, first, ops.FirstOrDefault(), loop, mapped, values, loopQueries, basis.Times, root);
+        var context = new Context(profile, first, ops.FirstOrDefault(), loop, mapped, values, loopQueries, basis.Times, root, Call("Skip", loop.Offset, queries), Call("Take", loop.Limit, queries));
         var found = property switch
         {
             null => null,
@@ -66,6 +66,8 @@ internal static class N1Advisor
             notes.Add(note);
         if (loop.OtherFilters)
             notes.Add($"The loop also filters on more than {property?.Name ?? key.Column}: keep those filters in the new query.");
+        if (context.Skip + context.Take != "" && (loop.OtherOrder || loop.Order.Any(o => mapped?.Property(o.Column) is null)))
+            notes.Add("Its order decides which rows it takes, and cannot be written here: keep its OrderBy in the new query.");
         if (values.Length > 0 && values.Distinct().Count() < basis.Times)
             notes.Add($"{basis.Times - values.Distinct().Count()} of the {basis.Times} calls repeat a {property?.Name ?? key.Column} already asked for.");
         if (mapped?.Entity.GetDeclaredQueryFilters().Count > 0)
@@ -244,13 +246,19 @@ internal static class N1Advisor
         ImmutableArray<object?> Values,
         int LoopQueries,
         int Times,
-        string? Root)
+        string? Root,
+        string Skip,
+        string Take)
     {
+        /// <summary>The loop's Skip and Take, to write after its order.</summary>
+        public string Page => Skip + (Read == Read.First ? "" : Take);
+
         public Read Read => Loop.Select switch
         {
             SelectKind.Count => Read.Count,
             SelectKind.Exists => Read.Exists,
-            _ when Loop.Limited => Read.First,
+            // EF Core writes First as LIMIT 1 and Single as LIMIT 2; a Take is a parameter, or its own number.
+            _ when Loop.Limit == "1" || Loop.Limit == "2" && FirstOperation?.Action.StartsWith("Single", StringComparison.Ordinal) == true => Read.First,
             _ => Read.List,
         };
     }
@@ -291,7 +299,7 @@ internal static class N1Advisor
         if (sourceOp is not null && fk.PrincipalToDependent is { } navigation && principal is not null && source is not null)
         {
             var u = Letter(principal.Entity, avoid: p);
-            var inner = $"{u}.{navigation.Name}{order}{shape.Select}";
+            var inner = $"{u}.{navigation.Name}{order}{c.Page}{shape.Select}";
             var before = SourceShapeOf(c, source, principal, sourceOp);
             var (asEntities, asProjection) = Titles(before, SetName(c.First.Context, principal.Entity));
             if (before.Entities && c.Read is Read.List or Read.First)
@@ -302,7 +310,7 @@ internal static class N1Advisor
                     "include",
                     [
                         new($"var {Camel(SetName(c.First.Context, principal.Entity))} = await db.{SetName(c.First.Context, principal.Entity)}"),
-                        new($"    .Include({u} => {u}.{navigation.Name}{order}{take})", true),
+                        new($"    .Include({u} => {u}.{navigation.Name}{order}{c.Page}{take})", true),
                         new("    // … the rest of your query, as it is"),
                         new($"    {Terminal(sourceOp.Action)};"),
                     ],
@@ -449,7 +457,8 @@ internal static class N1Advisor
                 new("    .ToListAsync();"),
             ],
             1, c.LoopQueries,
-            $"Then match each item to its rows by {keyName}.");
+            $"Then match each item to its rows by {keyName}"
+                + (c.Skip + c.Take is { Length: > 0 } page ? $": the loop kept only {page} of each." : "."));
         return new Found([option], FixConfidence.Low);
     }
 
@@ -505,7 +514,9 @@ internal static class N1Advisor
                     new($"var {lookup} = {rows}.ToLookup({p} => {p}.{keyName});"),
                 ];
                 note = c.Read == Read.First
-                    ? $"It reads every match: take the first of each with {lookup}[{item}].FirstOrDefault()."
+                    ? $"It reads every match: take the first of each with {lookup}[{item}]{c.Page}.FirstOrDefault()."
+                    : c.Page.Length > 0
+                    ? $"It reads every match: take each one's with {lookup}[{item}]{c.Page}."
                     : $"Then take each one's with {lookup}[{item}]: one with none gets an empty list.";
                 break;
         }
@@ -591,6 +602,18 @@ internal static class N1Advisor
             parts.Add($".{verb}({p} => {p}.{property.Name})");
         }
         return string.Concat(parts);
+    }
+
+    /// <summary>The loop's Skip or Take: with its number when every call used the same one, else left to write.</summary>
+    private static string Call(string method, string? operand, List<QueryRecord> queries)
+    {
+        if (operand is null)
+            return "";
+        if (operand.Length > 0 && char.IsAsciiDigit(operand[0]))
+            return $".{method}({operand})";
+        return ValuesOf(operand, queries).Distinct().ToList() is [{ } only]
+            ? $".{method}({Literal(only)})"
+            : $".{method}(/* as the loop does */)";
     }
 
     private static string KeyList(string name, IProperty key, ImmutableArray<object?> values)

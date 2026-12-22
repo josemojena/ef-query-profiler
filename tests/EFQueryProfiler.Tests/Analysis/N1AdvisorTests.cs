@@ -125,6 +125,78 @@ public sealed class N1AdvisorTests(PostgresFixture postgres)
         Assert.Equal("List<string> names = [\"a\", \"b\", \"c\", \"d\", \"e\"];", option.Lines[0].Text);
     }
 
+    [Fact]
+    public async Task A_loop_that_takes_a_few_of_each_keeps_its_Skip_and_Take()
+    {
+        var fix = await FixAsync(async (db, ct) =>
+        {
+            foreach (var user in await db.Users.OrderBy(u => u.Id).Take(5).ToListAsync(ct))
+                await db.Posts.Where(p => p.AuthorId == user.Id).OrderBy(p => p.Id).Skip(1).Take(3).Select(p => p.Title).ToListAsync(ct);
+        }, root: null, sensitive: true);
+
+        Assert.Equal(["include", "projection", "Contains"], fix.Options.Select(o => o.Short));
+        Assert.Equal(
+            ["    .Include(u => u.Posts.OrderBy(p => p.Id).Skip(1).Take(3))", "        Posts = u.Posts.OrderBy(p => p.Id).Skip(1).Take(3).Select(p => p.Title).ToList(),"],
+            fix.Options.SelectMany(o => o.Lines).Where(l => l.Added == true).Select(l => l.Text));
+        Assert.StartsWith("It reads every match: take each one's with postsByAuthor[user.Id].Skip(1).Take(3).", fix.Options[2].Note);
+    }
+
+    [Fact]
+    public async Task A_hidden_or_changing_Take_is_left_to_write_and_never_guessed()
+    {
+        var hidden = await FixAsync((db, ct) => TakeAsync(db, _ => 3, ct));
+        var changing = await FixAsync((db, ct) => TakeAsync(db, id => id, ct), sensitive: true);
+
+        foreach (var fix in (N1Fix[])[hidden, changing])
+            Assert.Equal(
+                ["    .Include(u => u.Posts.OrderBy(p => p.Id).Take(/* as the loop does */))"],
+                fix.Options[0].Lines.Where(l => l.Added == true).Select(l => l.Text));
+
+        static async Task TakeAsync(AppDbContext db, Func<int, int> count, CancellationToken ct)
+        {
+            foreach (var user in await db.Users.OrderBy(u => u.Id).Take(5).ToListAsync(ct))
+                await db.Posts.Where(p => p.AuthorId == user.Id).OrderBy(p => p.Id).Take(count(user.Id)).ToListAsync(ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_loop_that_reads_one_of_each_gets_one_of_each(bool single)
+    {
+        var fix = await FixAsync(async (db, ct) =>
+        {
+            foreach (var user in await db.Users.OrderBy(u => u.Id).Take(5).ToListAsync(ct))
+            {
+                var posts = db.Posts.Where(p => p.AuthorId == user.Id && p.Id > 0).OrderBy(p => p.Id);
+                _ = single ? await posts.Where(p => p.Id < 0).SingleOrDefaultAsync(ct) : await posts.FirstOrDefaultAsync(ct);
+            }
+        });
+
+        Assert.Equal(
+            ["    .Include(u => u.Posts.OrderBy(p => p.Id).Take(1))"],
+            fix.Options[0].Lines.Where(l => l.Added == true).Select(l => l.Text));
+        Assert.StartsWith("It reads every match: take the first of each with postsByAuthor[user.Id].FirstOrDefault().", fix.Options[1].Note);
+    }
+
+    [Fact]
+    public async Task An_order_that_cannot_be_written_is_said_when_it_decides_which_rows_are_taken()
+    {
+        var few = await FixAsync(async (db, ct) =>
+        {
+            foreach (var user in await db.Users.OrderBy(u => u.Id).Take(5).ToListAsync(ct))
+                await db.Posts.Where(p => p.AuthorId == user.Id).OrderBy(p => p.Title.Length).Take(3).ToListAsync(ct);
+        });
+        var all = await FixAsync(async (db, ct) =>
+        {
+            foreach (var user in await db.Users.OrderBy(u => u.Id).Take(5).ToListAsync(ct))
+                await db.Posts.Where(p => p.AuthorId == user.Id).OrderBy(p => p.Title.Length).ToListAsync(ct);
+        });
+
+        Assert.Contains("keep its OrderBy", few.Note ?? "");
+        Assert.DoesNotContain("keep its OrderBy", all.Note ?? "");
+    }
+
     private async Task<N1Fix> FixAsync(Func<AppDbContext, CancellationToken, Task> run, string? root = "", bool sensitive = false)
     {
         await using var app = await ProfiledApp.StartAsync(

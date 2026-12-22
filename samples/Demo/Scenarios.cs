@@ -10,7 +10,7 @@ public static class Scenarios
     public static readonly Scenario[] All =
     [
         new("/demo/loop", "A query inside a loop", "n+1",
-            "The warning names the line of the loop and writes the projection that replaces it.",
+            "The warning names the line of the loop and writes the query that replaces it.",
             async (db, ct) =>
             {
                 var users = await db.Users.AsNoTracking().OrderBy(u => u.Id).Take(20).ToListAsync(ct);
