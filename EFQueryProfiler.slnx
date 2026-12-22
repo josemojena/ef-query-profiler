@@ -6,6 +6,7 @@
   <Folder Name="/samples/">
     <Project Path="samples/ConsoleReport/ConsoleReport.csproj" />
     <Project Path="samples/ControllersApi/ControllersApi.csproj" />
+    <Project Path="samples/Demo/Demo.csproj" />
     <Project Path="samples/MinimalApi/MinimalApi.csproj" />
     <Project Path="samples/Shared/Samples.Shared.csproj" />
   </Folder>

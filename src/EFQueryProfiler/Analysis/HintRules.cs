@@ -387,7 +387,12 @@ internal static class HintRules
         if (c.Sql.Kind != SqlQueryKind.Select || main.Limit is not null || c.Query.Outcome != Storage.QueryOutcome.Completed)
             yield break;
         if (c.Query.Rows is not { } rows)
+        {
+            // Other providers' readers never tell, and a SELECT from no table returns no list.
+            if (main.Tables.Length == 0 || HintAnalyzer.Engine(c.Query.Provider) != "postgres")
+                yield break;
             yield return new Hint("Its rows were not counted, since the app did not read them all, so whether it returns too many could not be checked.", One(main), Unchecked: true);
+        }
         else if (rows >= ManyRows)
             yield return new Hint(
                 $"Returned {Count(rows)} rows with no limit: if the page shows fewer, Take() or keyset paging reads only those.",

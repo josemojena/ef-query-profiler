@@ -83,12 +83,16 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: dotnet build samples/MinimalApi
-      - name: Start samples/MinimalApi
+      - run: dotnet build samples/MinimalApi && dotnet build samples/Demo
+      - name: Start samples/MinimalApi and samples/Demo
         run: |
           dotnet run --project samples/MinimalApi --no-build > "$RUNNER_TEMP/api.log" 2>&1 &
-          for _ in $(seq 1 60); do curl -sf http://localhost:5080/health && exit 0; sleep 1; done
-          cat "$RUNNER_TEMP/api.log"; exit 1
+          dotnet run --project samples/Demo --no-build > "$RUNNER_TEMP/demo.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:5080/health && curl -sf -o /dev/null http://localhost:5082/ && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/demo.log"; exit 1
         env:
           ConnectionStrings__App: Host=localhost;Port=5472;Database=ef_query_profiler;Username=profiler;Password=profiler
       - name: Browser tests
@@ -98,7 +102,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm test
       - if: failure()
-        run: cat "$RUNNER_TEMP/api.log"
+        run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/demo.log"
 
   package:
     name: Pack and install from scratch
@@ -108,6 +112,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      # The oldest EF Core the package accepts, and the one the tests use.
+      - run: EF_CORE_VERSION=10.0.0 build/clean-install.sh
       - run: build/clean-install.sh
       - run: dotnet pack src/EFQueryProfiler -c Release -o artifacts
       - uses: actions/upload-artifact@v4

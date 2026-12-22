@@ -33,6 +33,9 @@ Call `UseQueryProfiler()` right after `Build()`, before any code that queries th
 startup, such as migrations or seeding. When nobody listens, EF Core stops announcing some events
 for a second, and a pooled `DbContext` keeps that decision into the first requests.
 
+With a `Startup` class, call it first in `Configure()`: `app.UseQueryProfiler()` works on any
+`IApplicationBuilder`.
+
 You don't need to change `AddDbContext`. The profiler works with `AddDbContext`,
 `AddDbContextPool` and `IDbContextFactory`, in Minimal APIs and in controllers. Run the app and
 open `/_profiler`.
@@ -52,7 +55,15 @@ open `/_profiler`.
 The tag renders the bar's script only while the profiler records the page. Outside Development,
 or when the profiler is switched off, it renders nothing.
 
-**A SPA on another dev server.** Load `/_profiler/toolbar.js` from the API in development, for
+**Any other HTML,** such as Blazor's `App.razor` or a page a Minimal API writes. Load the bar's
+script in Development:
+
+```html
+<script src="/_profiler/toolbar.js"></script>
+```
+
+**A SPA on another dev server.** With Vite, add `vite-plugin-ef-query-profiler` and tell it where
+the API is: `queryProfiler({ api: "http://localhost:5080" })`. Otherwise load `/_profiler/toolbar.js` from the API in development, for
 example through your dev server's proxy. If the page calls the API across origins, let CORS
 carry the profiler's headers, and call `UseQueryProfiler()` before `UseCors()`:
 
@@ -213,7 +224,7 @@ What the test suite has run against:
 | Component                            | Versions                 |
 | ------------------------------------ | ------------------------ |
 | .NET and ASP.NET Core                | 10.0.12                  |
-| EF Core                              | 10.0.16                  |
+| EF Core                              | 10.0.16; installs on 10.0.0 |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4                  |
 | PostgreSQL                           | 16.16, 17.12 and 18.6    |
 
@@ -234,6 +245,42 @@ What works with each provider:
 Rows need the reader to say whether your code read to the end, and only Npgsql's does: without it,
 `FirstOrDefault()` reading one row of a thousand would look like a query that returned one.
 
+## Troubleshooting
+
+**`/_profiler` answers 404.** One of these:
+
+- The app does not run in Development: check `ASPNETCORE_ENVIRONMENT`. A published app runs in
+  Production unless you say otherwise.
+- `EF_QUERY_PROFILER_DISABLED=1` is set.
+- You did not open it as `localhost`, `127.0.0.1` or `[::1]`, or the app is in a container, or
+  behind a proxy that adds `X-Forwarded-For`. The panel answers only its own machine.
+
+**"Unable to find the query profiler services".** `UseQueryProfiler()` runs without
+`builder.Services.AddQueryProfiler()`.
+
+**A request shows no queries.** The profiler sees only what goes through EF Core. Dapper or a
+`DbCommand` of your own does not, even on EF Core's connection.
+
+**A query has no line of code.** Its symbols are missing, or its file is outside the repository
+the app runs from, as with a library of yours that comes as a package. `TagWithCallSite()` gives it
+one. If no query has a line, check that `CaptureOrigin` is on.
+
+**The rows are missing.** Either your code stopped reading before the end, or the provider is not
+Npgsql. If it is only in the first requests, call `UseQueryProfiler()` earlier: see
+[Install](#install).
+
+**Values show as hidden, or Measure it is missing.** Values need `EnableSensitiveDataLogging()` on
+your `DbContext`. Measuring needs that and `MeasurePlans`.
+
+**Explain plan does not offer itself, or refuses.** It needs PostgreSQL, 16 or newer when values
+are hidden, and the panel of the process that ran the query.
+
+**A SPA's calls do not join its page in the bar.** They cross origins: add
+`WithQueryProfilerHeaders()` to the CORS policy, and call `UseQueryProfiler()` before `UseCors()`.
+
+**A worker's profiles do not arrive.** Its log says why, once. Usually the keys differ, or
+`EF_QUERY_PROFILER_SEND_TO` lacks the `/_profiler` at the end.
+
 ## Limitations
 
 - **One process, one history.** Profiles live in the memory of the process that recorded them.
@@ -249,4 +296,5 @@ Rows need the reader to say whether your code read to the end, and only Npgsql's
 
 ## License
 
-MIT
+MIT. A port of [query-profiler](https://github.com/josemojena/query-profiler), the profiler for
+Node by the same author, also MIT.

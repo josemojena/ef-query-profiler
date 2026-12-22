@@ -31,7 +31,16 @@ dotnet run --project samples/MinimalApi       # http://localhost:5080
 dotnet run --project samples/ControllersApi   # http://localhost:5081
 ```
 
-Both samples apply the migrations and seed six users with two posts each when they start. The
+To see what the profiler finds, without setting anything up beyond PostgreSQL:
+
+```bash
+dotnet run --project samples/Demo             # http://localhost:5082
+```
+
+It fills a database of its own with 100,000 made-up posts, and its page has a button for each kind
+of finding: a loop, a missing index, a deep page and so on.
+
+MinimalApi and ControllersApi apply the migrations and seed six users with two posts each when they start. The
 tests need only Docker: they start their own PostgreSQL with Testcontainers.
 
 The profiler's panel is at `/_profiler` on either sample. ControllersApi's page at `/` shows the bar
@@ -62,7 +71,7 @@ What CI runs (`.github/workflows/ci.yml`), each step also runnable here:
 | ---------------------------- | --------------------------------------------------------------- |
 | Panel and Vite plugin        | `npm ci && npm run check && npm test` in `ui` and `vite-plugin` |
 | .NET tests, PostgreSQL 16–18 | `EF_QUERY_PROFILER_TEST_POSTGRES=postgres:16-alpine dotnet test --project tests/EFQueryProfiler.Tests` |
-| Panel in a browser           | MinimalApi running, then `npm ci && npx playwright install chromium && npm test` in `tests/Browser` |
+| Panel in a browser           | MinimalApi and Demo running, then `npm ci && npx playwright install chromium && npm test` in `tests/Browser` |
 | Pack and install from scratch | `build/clean-install.sh`                                       |
 | Load test, against a budget  | `dotnet run --project benchmarks/EFQueryProfiler.LoadTest -c Release` |
 | Capture benchmarks           | `dotnet run --project benchmarks/EFQueryProfiler.Benchmarks -c Release -- --filter '*'` |
@@ -74,6 +83,7 @@ The figures, and the budget the load test enforces, are in [docs/performance.md]
 | Path                          | What it is                                   |
 | ----------------------------- | -------------------------------------------- |
 | `src/EFQueryProfiler`         | The library, the future NuGet package; its `README.md` is the package's |
+| `samples/Demo`                | One query for each kind of finding, over synthetic data |
 | `samples/MinimalApi`          | A Minimal API that uses it                   |
 | `samples/ControllersApi`      | The same API with controllers, and a page    |
 | `samples/SpaClient`           | A React SPA, served by Vite, that calls it   |
@@ -84,3 +94,11 @@ The figures, and the budget the load test enforces, are in [docs/performance.md]
 | `tests/Browser`               | The panel in Chromium, with Playwright       |
 | `benchmarks`                  | BenchmarkDotNet for capture; an HTTP load test |
 | `build/clean-install.sh`      | Packs the library and installs it in a new app |
+
+To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, read
+[SECURITY.md](SECURITY.md). What changed is in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT. A port of [query-profiler](https://github.com/josemojena/query-profiler), by the same author
+and also MIT.

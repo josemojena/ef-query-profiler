@@ -128,6 +128,10 @@ public sealed partial class HintRulesTests
     }
 
     [Fact]
+    public void A_select_from_no_table_has_no_rows_to_count() =>
+        Assert.Empty(Findings("SELECT pg_sleep(0.2)", rows: null));
+
+    [Fact]
     public void A_provider_the_profiler_does_not_know_still_gets_the_rules_for_every_engine()
     {
         var findings = Findings($"""{Items} WHERE i."Name" LIKE @text_contains ORDER BY random() LIMIT @p""", provider: "Some.Unknown.Provider");

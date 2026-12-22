@@ -6,6 +6,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 port="${CLEAN_INSTALL_PORT:-5099}"
+efcore="${EF_CORE_VERSION:-10.0.16}"
 trap 'kill "${app_pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 # Its own package cache: a package of the same version restored earlier must not stand in for this one.
 export NUGET_PACKAGES="$work/packages" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
@@ -13,7 +14,7 @@ export NUGET_PACKAGES="$work/packages" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTO
 dotnet pack "$repo/src/EFQueryProfiler" -c Release -o "$work/feed" -v q
 package="$(basename "$(ls "$work"/feed/EFQueryProfiler.*.nupkg)" .nupkg)"
 version="${package#EFQueryProfiler.}"
-echo "Installing EFQueryProfiler $version into a new app"
+echo "Installing EFQueryProfiler $version into a new app with EF Core $efcore"
 
 cd "$work"
 dotnet new web -n Blog -o app --no-update-check > /dev/null
@@ -28,7 +29,7 @@ cat > nuget.config <<XML
 XML
 cd app
 dotnet add package EFQueryProfiler --version "$version" > /dev/null
-dotnet add package Microsoft.EntityFrameworkCore.Sqlite --version 10.0.16 > /dev/null
+dotnet add package Microsoft.EntityFrameworkCore.Sqlite --version "$efcore" > /dev/null
 cat > Program.cs <<'CS'
 using Microsoft.EntityFrameworkCore;
 

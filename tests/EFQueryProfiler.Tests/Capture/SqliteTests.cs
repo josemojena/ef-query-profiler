@@ -99,6 +99,14 @@ public sealed class SqliteTests : IAsyncLifetime
         Assert.Empty(SessionAnalyzer.Shapes([profile]));
     }
 
+    [Fact]
+    public async Task A_list_whose_rows_are_never_known_is_not_said_to_be_left_half_read()
+    {
+        var profile = await GetAsync("/nplus1");
+
+        Assert.Empty(HintAnalyzer.Findings(profile));
+    }
+
     private async Task<Profile> GetAsync(string url)
     {
         using var response = await _app.Client.GetAsync(url, Ct);
