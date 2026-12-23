@@ -62,10 +62,11 @@ script in Development:
 <script src="/_profiler/toolbar.js"></script>
 ```
 
-**A SPA on another dev server.** With Vite, add `vite-plugin-ef-query-profiler` and tell it where
-the API is: `queryProfiler({ api: "http://localhost:5080" })`. Otherwise load `/_profiler/toolbar.js` from the API in development, for
-example through your dev server's proxy. If the page calls the API across origins, let CORS
-carry the profiler's headers, and call `UseQueryProfiler()` before `UseCors()`:
+**A SPA on another dev server.** Load `/_profiler/toolbar.js` from the API in development, for
+example through your dev server's proxy. A Vite plugin that does it for you is in the
+[repository](https://github.com/josemojena/ef-query-profiler/tree/main/vite-plugin), not on npm yet.
+If the page calls the API across origins, let CORS carry the profiler's headers, and call
+`UseQueryProfiler()` before `UseCors()`:
 
 ```csharp
 builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>

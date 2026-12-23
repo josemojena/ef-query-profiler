@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to NuGet
+    needs: ci
+    runs-on: ubuntu-latest
+    # Waits for a person to approve it: a version on nuget.org cannot be deleted or replaced.
+    environment: nuget
+    # Only this job can ask nuget.org for a key, and it runs no code of the repository.
+    permissions:
+      id-token: write
+    steps:
+      # The files that CI packed from this tag.
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: artifacts
+      - name: The tag is the package's version
+        run: test -f "artifacts/EFQueryProfiler.${GITHUB_REF_NAME#v}.nupkg" || { ls artifacts; exit 1; }
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Exchange GitHub's token for a one-hour key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # The symbols next to the package go with it.
+      - run: dotnet nuget push "artifacts/EFQueryProfiler.${GITHUB_REF_NAME#v}.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}

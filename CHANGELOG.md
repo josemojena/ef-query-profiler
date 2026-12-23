@@ -3,7 +3,7 @@
 Changes that a user of the package can notice. Versions follow [semantic versioning](https://semver.org);
 until 1.0, a minor version can break the API, and says so here.
 
-## 0.1.0-beta.1 — unreleased
+## 0.1.0-beta.1 — 2026-12-23
 
 The first version: a port to EF Core of [query-profiler](https://query-profiler.dev), the profiler
 for Node.
@@ -18,7 +18,7 @@ for Node.
   index too.
 - **Analyze session.** The same for every query kept, ranked by the time they took.
 - **The panel** at `/_profiler`, live, and **the bar** on your own pages: a tag helper for Razor, a
-  script for the rest, a plugin for Vite.
+  script for the rest. A plugin for Vite is in the repository, not on npm yet.
 - **Work outside requests.** Startup, hosted services, `ProfileTaskAsync()` and console apps, which
   can send their profiles to your API's panel.
 - **Query limits in tests.** `QueriesOfAsync(response)` gives a test the queries of its request, with

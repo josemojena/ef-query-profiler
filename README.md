@@ -3,7 +3,8 @@
 A development-time database profiler for EF Core: for every request your app serves, what EF Core
 did in the database and why. A .NET port of [query-profiler](https://query-profiler.dev).
 
-> Work in progress. Nothing is published yet.
+> In beta. To use it in your app, read the [package's README](src/EFQueryProfiler/README.md). This
+> page is for working on the profiler itself.
 
 ## Requirements
 

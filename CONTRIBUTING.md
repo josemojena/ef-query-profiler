@@ -45,6 +45,9 @@ may cost time. Raise a budget only with a reason in the pull request.
 
 1. Move the lines of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt`.
 2. Date the version in `CHANGELOG.md`, and set `<Version>` in `EFQueryProfiler.csproj`.
-3. Run `build/clean-install.sh`, then publish the package and its symbols.
-4. After the first release, set `PackageValidationBaselineVersion` to it: packing then fails on a
+3. Push to `main` and wait for CI.
+4. Push a tag with the version, such as `v0.1.0-beta.1`. `release.yml` runs CI on it and, once the
+   `nuget` environment is approved, publishes the package that CI packed. There is no API key to
+   keep: nuget.org trusts that workflow.
+5. After the first release, set `PackageValidationBaselineVersion` to it: packing then fails on a
    change that breaks its users.
