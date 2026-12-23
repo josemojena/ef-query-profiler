@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>EFQueryProfiler</PackageId>
-    <Version>0.1.0-beta.1</Version>
+    <Version>0.1.0-beta.2</Version>
     <Authors>Jose Mojena</Authors>
     <Description>A development-time profiler for EF Core: for every request, the SQL that EF Core ran, where in your code it came from, N+1 loops with the LINQ that fixes them, in a browser panel and the terminal.</Description>
     <PackageTags>efcore;entity-framework-core;profiler;sql;n+1;postgresql;aspnetcore;devtools</PackageTags>

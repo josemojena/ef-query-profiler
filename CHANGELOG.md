@@ -3,6 +3,10 @@
 Changes that a user of the package can notice. Versions follow [semantic versioning](https://semver.org);
 until 1.0, a minor version can break the API, and says so here.
 
+## 0.1.0-beta.2 — 2026-12-23
+
+The package's page on NuGet shows the profiler at work. The library is the same as in 0.1.0-beta.1.
+
 ## 0.1.0-beta.1 — 2026-12-23
 
 The first version: a port to EF Core of [query-profiler](https://query-profiler.dev), the profiler
