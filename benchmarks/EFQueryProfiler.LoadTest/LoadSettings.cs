@@ -12,7 +12,7 @@ public enum LoadMode
     Full,
 }
 
-public sealed record LoadSettings(LoadMode? Mode, int Requests, int Warmup, int Concurrency, int Rounds, string ConnectionString, string? Output)
+public sealed record LoadSettings(LoadMode? Mode, int Requests, int Warmup, int Concurrency, int Rounds, string ConnectionString, string? Output, bool MemoryOnly)
 {
     // The compose database (compose.yml), in a database of its own.
     private const string ComposeDatabase =
@@ -29,7 +29,8 @@ public sealed record LoadSettings(LoadMode? Mode, int Requests, int Warmup, int 
             int.Parse(Value("--concurrency") ?? "16"),
             int.Parse(Value("--rounds") ?? "3"),
             Value("--db") ?? Environment.GetEnvironmentVariable("EF_QUERY_PROFILER_LOAD_DB") ?? ComposeDatabase,
-            Value("--out"));
+            Value("--out"),
+            args.Contains("--memory-only"));
     }
 
     public IEnumerable<string> ChildArgs(LoadMode mode) =>

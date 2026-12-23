@@ -28,7 +28,7 @@ Console.WriteLine(report);
 if (settings.Output is { } output)
     await File.WriteAllTextAsync(output, report);
 
-var broken = Budget.Check(results, Path.Combine(AppContext.BaseDirectory, "budget.json"));
+var broken = Budget.Check(results, Path.Combine(AppContext.BaseDirectory, "budget.json"), settings.MemoryOnly);
 foreach (var line in broken)
     Console.Error.WriteLine($"Over budget: {line}");
 return broken.Count == 0 ? 0 : 1;

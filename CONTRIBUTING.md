@@ -38,7 +38,8 @@ build fails until it matches the code, so every change to it shows in the diff.
 ## Performance
 
 [docs/performance.md](docs/performance.md) has the figures. The load test fails when a mode costs
-more than `budget.json` allows. Raise a budget only with a reason in the pull request.
+more than `budget.json` allows. CI enforces only the memory, so run it on your machine when a change
+may cost time. Raise a budget only with a reason in the pull request.
 
 ## Releasing
 

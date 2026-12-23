@@ -3,10 +3,13 @@ using System.Text.Json;
 
 namespace EFQueryProfiler.LoadTest;
 
-/// <summary>How much each mode may cost over <see cref="LoadMode.Off"/>, from budget.json.</summary>
+/// <summary>
+/// How much each mode may cost over <see cref="LoadMode.Off"/>, from budget.json. Times depend on the
+/// machine and memory hardly does, so a shared CI runner is only held to the memory.
+/// </summary>
 public static class Budget
 {
-    public static List<string> Check(IReadOnlyList<LoadResult> results, string file)
+    public static List<string> Check(IReadOnlyList<LoadResult> results, string file, bool memoryOnly)
     {
         var budget = JsonSerializer.Deserialize(File.ReadAllText(file), LoadJson.Default.DictionaryStringDictionaryStringDouble)!;
         var off = results.Single(r => r.Mode == LoadMode.Off);
@@ -15,8 +18,11 @@ public static class Budget
         {
             if (!budget.TryGetValue(result.Mode.ToString(), out var limits))
                 continue;
-            Over("p50 ms", result.P50Ms - off.P50Ms);
-            Over("p95 ms", result.P95Ms - off.P95Ms);
+            if (!memoryOnly)
+            {
+                Over("p50 ms", result.P50Ms - off.P50Ms);
+                Over("p95 ms", result.P95Ms - off.P95Ms);
+            }
             Over("allocated KB/request", result.AllocatedKbPerRequest - off.AllocatedKbPerRequest);
             Over("heap MB", result.HeapMb - off.HeapMb);
 

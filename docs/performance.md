@@ -1,6 +1,6 @@
 # Performance
 
-What the profiler costs an app in Development, measured two ways, and the budget CI holds it to.
+What the profiler costs an app in Development, measured two ways, and the budget the load test holds it to.
 
 The baseline below was measured on an Apple M4 Pro (14 cores), .NET 10.0.12, EF Core 10.0.16,
 Npgsql 10.0.4 and PostgreSQL 18 in Docker, in Release.
@@ -70,7 +70,7 @@ of code adds about 18 µs and 30 KB a query here, with a short stack; more in a 
 ## The budget
 
 `benchmarks/EFQueryProfiler.LoadTest/budget.json` says how much each mode may add over Off. The
-load test exits with 1, and CI fails, when a mode goes over:
+load test exits with 1 when a mode goes over:
 
 | Mode  | p50 ms | p95 ms | Allocated KB/request | Heap MB |
 | ----- | -----: | -----: | -------------------: | ------: |
@@ -78,5 +78,7 @@ load test exits with 1, and CI fails, when a mode goes over:
 | Full  |    1.0 |    3.0 |                  120 |       5 |
 
 The allocations are the tight part: they barely change from run to run or machine to machine,
-and sit about 25% over the baseline. Times change with the machine, so their budget leaves room
-for CI's smaller runners. Lower a budget when a change makes the profiler cheaper.
+and sit about 25% over the baseline. Times change with the machine: on a CI runner, the app, its
+clients and the database share two cores. CI therefore runs with `--memory-only`, which reports the
+times and enforces only the memory. Run it without that option on your machine to check the times.
+Lower a budget when a change makes the profiler cheaper.
