@@ -49,5 +49,6 @@ may cost time. Raise a budget only with a reason in the pull request.
 4. Push a tag with the version, such as `v0.1.0-beta.1`. `release.yml` runs CI on it and, once the
    `nuget` environment is approved, publishes the package that CI packed. There is no API key to
    keep: nuget.org trusts that workflow.
-5. After the first release, set `PackageValidationBaselineVersion` to it: packing then fails on a
-   change that breaks its users.
+5. Once it is on nuget.org, set `PackageValidationBaselineVersion` to it: packing fails on a change
+   that breaks the users of that version. To break them on purpose, say so in the changelog, pack
+   once with `-p:ApiCompatGenerateSuppressionFile=true` and commit the file it writes.

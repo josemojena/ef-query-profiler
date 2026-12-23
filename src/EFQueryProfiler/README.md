@@ -10,6 +10,8 @@ requests it has kept, it ranks the indexes, rules and tables by the time their q
 shows all this in a browser panel at
 `/_profiler` and, if you want, as one line per request in the terminal.
 
+![The bar at the foot of a page flags an N+1; its queries show the line of code behind each; the profiler page gives the LINQ that replaces the loop, finds the index a slow query misses and measures the query with it.](https://raw.githubusercontent.com/josemojena/ef-query-profiler/main/docs/media/first-look.gif)
+
 > Prerelease. The API can still change before 1.0.
 
 ## Install

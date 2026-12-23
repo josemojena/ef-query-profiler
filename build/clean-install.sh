@@ -8,10 +8,12 @@ work="$(mktemp -d)"
 port="${CLEAN_INSTALL_PORT:-5099}"
 efcore="${EF_CORE_VERSION:-10.0.16}"
 trap 'kill "${app_pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
-# Its own package cache: a package of the same version restored earlier must not stand in for this one.
-export NUGET_PACKAGES="$work/packages" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 
 dotnet pack "$repo/src/EFQueryProfiler" -c Release -o "$work/feed" -v q
+# Its own package cache, only from here on: packing restores the published version to compare the API,
+# and a package of the same version must not stand in for this one.
+export NUGET_PACKAGES="$work/packages"
 package="$(basename "$(ls "$work"/feed/EFQueryProfiler.*.nupkg)" .nupkg)"
 version="${package#EFQueryProfiler.}"
 echo "Installing EFQueryProfiler $version into a new app with EF Core $efcore"
@@ -25,10 +27,15 @@ cat > nuget.config <<XML
     <add key="local" value="$work/feed" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="EFQueryProfiler" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
 </configuration>
 XML
 cd app
 dotnet add package EFQueryProfiler --version "$version" > /dev/null
+grep -qF "\"source\": \"$work/feed\"" "$NUGET_PACKAGES/efqueryprofiler/$version/.nupkg.metadata" || { echo "FAIL: installed another build of $version"; exit 1; }
 dotnet add package Microsoft.EntityFrameworkCore.Sqlite --version "$efcore" > /dev/null
 cat > Program.cs <<'CS'
 using Microsoft.EntityFrameworkCore;
