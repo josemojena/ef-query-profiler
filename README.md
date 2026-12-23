@@ -1,10 +1,46 @@
 # EF Query Profiler
 
-A development-time database profiler for EF Core: for every request your app serves, what EF Core
-did in the database and why. A .NET port of [query-profiler](https://query-profiler.dev).
+[![NuGet](https://img.shields.io/nuget/vpre/EFQueryProfiler)](https://www.nuget.org/packages/EFQueryProfiler)
+[![CI](https://github.com/josemojena/ef-query-profiler/actions/workflows/ci.yml/badge.svg)](https://github.com/josemojena/ef-query-profiler/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-> In beta. To use it in your app, read the [package's README](src/EFQueryProfiler/README.md). This
-> page is for working on the profiler itself.
+**The database profiler for EF Core**, in development: for every request your app serves, what
+EF Core did in the database and why. A .NET port of [query-profiler](https://query-profiler.dev).
+
+![The bar at the foot of a page flags an N+1; its queries show the line of code behind each; the profiler page gives the LINQ that replaces the loop, finds the index a slow query misses and measures the query with it.](docs/media/first-look.gif)
+
+- Every **SQL statement** EF Core sent, with its duration, its rows and the **line of your code**
+  that ran it.
+- Warnings for **N+1**, **slow** and **duplicated** queries, and for an N+1 **the LINQ that replaces
+  the loop**.
+- On PostgreSQL, the **plan** of any query and **the index it misses**, as SQL and as `HasIndex`,
+  which you can try without keeping it.
+- Shown in a **bar on your own pages**, in a **panel** at `/_profiler` and, if you want, in the
+  terminal. It records only in Development.
+
+## Install
+
+```bash
+dotnet add package EFQueryProfiler --prerelease
+```
+
+```csharp
+builder.Services.AddQueryProfiler();
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseQueryProfiler();
+}
+```
+
+Run the app and open `/_profiler`. It needs .NET 10 and EF Core 10. The
+[package's README](src/EFQueryProfiler/README.md) covers the bar, workers, tests and every option.
+
+> In beta: the API can still change before 1.0.
+
+The rest of this page is for working on the profiler itself.
 
 ## Requirements
 
@@ -83,7 +119,7 @@ The figures, and the budget the load test enforces, are in [docs/performance.md]
 
 | Path                          | What it is                                   |
 | ----------------------------- | -------------------------------------------- |
-| `src/EFQueryProfiler`         | The library, the future NuGet package; its `README.md` is the package's |
+| `src/EFQueryProfiler`         | The library and NuGet package; its `README.md` is the package's |
 | `samples/Demo`                | One query for each kind of finding, over synthetic data |
 | `samples/MinimalApi`          | A Minimal API that uses it                   |
 | `samples/ControllersApi`      | The same API with controllers, and a page    |
